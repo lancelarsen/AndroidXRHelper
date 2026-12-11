@@ -1,0 +1,353 @@
+package com.lancelarsen.xrhelper;
+
+import android.app.*;
+import android.content.*;
+import android.graphics.*;
+import android.graphics.drawable.*;
+import android.net.*;
+import android.os.*;
+import android.provider.Settings;
+import android.view.*;
+import android.widget.*;
+import java.net.Inet4Address;
+import java.text.DateFormat;
+import java.text.SimpleDateFormat;
+import java.util.*;
+import java.util.concurrent.*;
+
+public class MainActivity extends Activity {
+    DashboardLayout board;
+    TextView stateText, ipText, copyButton, clock, battery, charging, thermal, storage, memory, usb, open, all;
+    String addresses = "";
+    private AdbDiscovery discovery;
+    boolean myApps = true;
+    boolean appsLoaded;
+    List<AppCatalog.Entry> apps = List.of();
+    final Handler handler = new Handler(Looper.getMainLooper());
+    private final ExecutorService loader = Executors.newSingleThreadExecutor();
+    private int loadGeneration;
+    private final Runnable tick = new Runnable() { public void run() { refresh(); handler.postDelayed(this,2000); } };
+
+    @Override public void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        createDashboard();
+    }
+    void createDashboard() {
+        board = new DashboardLayout(this);setContentView(board);
+        board.setOnApplyWindowInsetsListener((view,insets)-> {
+            var bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+            view.setPadding(bars.left,bars.top,bars.right,bars.bottom);return insets;
+        });
+        ImageView logo=board.icon("logo",R.drawable.wordmark);logo.setContentDescription("XR Helper");logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        // Trim transparent asset padding in the drawable, preserving the supplied/generated typography.
+        Bitmap source=BitmapFactory.decodeResource(getResources(),R.drawable.wordmark);
+        Rect bounds=alphaBounds(source);
+        if(bounds.width()>0)logo.setImageBitmap(Bitmap.createBitmap(source,bounds.left,bounds.top,bounds.width(),bounds.height()));
+        board.text("android","Android",53,DashboardLayout.CYAN,true);
+        board.button("quick","Quick Settings",false,0,v->quickSettings());
+        usb=board.text("usb","USB Debugging",29,DashboardLayout.WHITE,true);
+        usb.setOnClickListener(v->openSettings(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)));
+        board.button("pair","Pair & Connect",false,0,v->pair());
+        board.text("credit","Created by Lance Larsen",24,DashboardLayout.CYAN,true).setOnClickListener(v->link("https://lancelarsen.com"));
+        board.text("bar","|",24,DashboardLayout.WHITE,false);
+        board.text("repo","GitHub Repo",24,DashboardLayout.CYAN,true).setOnClickListener(v->link("https://github.com/lancelarsen/AndroidXRHelper"));
+        clock=board.text("clock","",32,DashboardLayout.WHITE,true);clock.setGravity(Gravity.CENTER_VERTICAL|Gravity.END);
+        line("topLine",true);line("bottomLine",true);line("divideA",false);line("divideB",false);
+        board.icon("wifi",R.drawable.ic_wifi);board.icon("network",R.drawable.ic_network);
+        board.text("debugTitle","Wireless Debugging",29,DashboardLayout.WHITE,true);
+        stateText=board.text("state","Checking",58,DashboardLayout.CYAN,true);
+        stateText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        ipText=board.text("ip","Checking",40,DashboardLayout.WHITE,true);ipText.setMaxLines(2);
+        open=board.button("open","Settings",true,0,v->wireless());
+        copyButton=board.button("copy","Copy IP",false,R.drawable.ic_copy,v->copyIp());
+        board.icon("appsIcon",R.drawable.ic_apps);board.text("appsTitle","My Apps",49,DashboardLayout.WHITE,true);
+        board.button("info","Device Info",false,0,v->deviceInfo());
+        all=board.button("all","All Apps",false,0,v->setFilter(!myApps));
+        View health=new View(this);health.setBackground(new GlassDrawable(getResources(),R.drawable.health_glass,new Rect(20,250,2154,468),48));board.add("healthPanel",health);
+        // Panel must be below its labels; later children draw over it.
+        board.icon("healthIcon",R.drawable.ic_health);board.text("memoryLabel","Memory",29,DashboardLayout.WHITE,true);
+        memory=board.text("memory","Unknown",35,DashboardLayout.WHITE,true);
+        health.setOnClickListener(v->deviceInfo());
+        line("healthDividerA",false);line("healthDividerB",false);line("healthDividerC",false);
+        board.icon("batteryIcon",R.drawable.ic_battery);board.text("batteryLabel","Battery",29,DashboardLayout.WHITE,true);
+        battery=board.text("battery","--",40,DashboardLayout.WHITE,true);charging=board.text("charging","Unknown",29,DashboardLayout.CYAN,true);
+        board.icon("thermalIcon",R.drawable.ic_thermal);board.text("thermalLabel","Thermal",29,DashboardLayout.WHITE,true);
+        thermal=board.text("thermal","Unknown",36,DashboardLayout.CYAN,true);
+        board.icon("storageIcon",R.drawable.ic_storage);board.text("storageLabel","Storage",29,DashboardLayout.WHITE,true);
+        storage=board.text("storage","Unknown",35,DashboardLayout.WHITE,true);
+        myApps=getSharedPreferences("view",MODE_PRIVATE).getBoolean("myApps",true);setFilter(myApps);
+    }
+    static Rect alphaBounds(Bitmap bitmap) {
+        int left=bitmap.getWidth(),top=bitmap.getHeight(),right=0,bottom=0;
+        int[] row=new int[bitmap.getWidth()];
+        for(int y=0;y<bitmap.getHeight();y++){bitmap.getPixels(row,0,row.length,0,y,row.length,1);
+            for(int x=0;x<row.length;x++)if(Color.alpha(row[x])>180){left=Math.min(left,x);right=Math.max(right,x+1);top=Math.min(top,y);bottom=Math.max(bottom,y+1);}}
+        return new Rect(left,top,right,bottom);
+    }
+    private void line(String key,boolean bright){View v=new View(this);v.setBackgroundColor(bright?DashboardLayout.CYAN:0xff246879);board.add(key,v);}
+    private final BroadcastReceiver changes = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) { loadApps(); }
+    };
+    @Override protected void onStart(){
+        super.onStart();
+        IntentFilter filter=new IntentFilter(Intent.ACTION_PACKAGE_ADDED);
+        filter.addAction(Intent.ACTION_PACKAGE_REMOVED);
+        filter.addAction(Intent.ACTION_PACKAGE_REPLACED);
+        filter.addDataScheme("package");
+        registerReceiver(changes,filter);
+    }
+    @Override protected void onStop(){unregisterReceiver(changes);super.onStop();}
+    @Override protected void onResume(){super.onResume();handler.removeCallbacks(tick);tick.run();loadApps();}
+    @Override protected void onPause(){handler.removeCallbacks(tick);stopDiscovery();super.onPause();}
+    @Override protected void onDestroy(){loadGeneration++;loader.shutdownNow();super.onDestroy();}
+    void loadApps(){int generation=++loadGeneration;loader.execute(()->{
+        List<AppCatalog.Entry> found=AppCatalog.load(this);
+        handler.post(()->{if(!isDestroyed()&&generation==loadGeneration){apps=found;appsLoaded=true;renderApps();}});
+    });}
+    void setFilter(boolean value){myApps=value;getSharedPreferences("view",MODE_PRIVATE).edit().putBoolean("myApps",value).apply();
+        ((TextView)board.views.get("appsTitle")).setText(value?"My Apps":"All Apps");
+        all.setText(value?"All Apps":"My Apps");
+        board.scroll.scrollTo(0,0);
+        renderApps();}
+    void renderApps(){board.grid.removeAllViews();
+        for(AppCatalog.Entry app:apps){if(myApps&&!app.mine())continue;
+            ImageView icon=new ImageView(this);icon.setImageDrawable(app.icon());icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            icon.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x558affff),getDrawable(R.drawable.app_tile_glass),null));icon.setContentDescription(app.label());
+            icon.setTooltipText(app.label()+" · Hold for Details");icon.setFocusable(true);icon.setClickable(true);
+            icon.setTag(app.packageName());icon.setOnClickListener(v->launch(app));icon.setOnLongClickListener(v->{details(app);return true;});
+            icon.setOnFocusChangeListener((v,focused)->{v.setAlpha(focused?0.82f:1f);});
+            LinearLayout tile=new LinearLayout(this);
+            tile.setOrientation(LinearLayout.VERTICAL);
+            tile.setTag(app.packageName());
+            tile.addView(icon,new LinearLayout.LayoutParams(-1,0,1));
+            TextView label=new TextView(this);
+            label.setText(app.label());label.setGravity(Gravity.CENTER);
+            label.setTextColor(DashboardLayout.WHITE);label.setMaxLines(1);
+            label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            label.setTypeface(getResources().getFont(R.font.outfit));
+            tile.addView(label);
+            label.setOnClickListener(v->icon.performClick());
+            board.grid.addView(tile);
+        }
+        if(board.grid.getChildCount()==0){TextView empty=new TextView(this);empty.setText(!appsLoaded?"Loading Apps":myApps?"No My Apps Yet\nOpen All Apps and hold an icon to add it.":"No Launcher Apps Found");empty.setTextColor(DashboardLayout.WHITE);empty.setTextSize(17);board.grid.addView(empty);}
+        board.requestLayout();
+    }
+    void launch(AppCatalog.Entry app){if(!tryOpen(app.launch())){Toast.makeText(this,"This app is no longer available.",Toast.LENGTH_LONG).show();loadApps();}}
+    AlertDialog details(AppCatalog.Entry app){
+        String updated=DateFormat.getDateTimeInstance(DateFormat.MEDIUM,DateFormat.SHORT).format(new Date(app.updated()));
+        return new AlertDialog.Builder(this).setTitle(app.label()).setIcon(app.icon())
+            .setMessage("Version "+app.version()+"\nBuild "+app.build()+"\nUpdated "+updated+"\nInstall Source: "+app.source()+"\n\n"+app.packageName())
+            .setPositiveButton("Launch",(d,w)->launch(app))
+            .setNeutralButton(app.mine()?"Remove from My Apps":"Add to My Apps",(d,w)->{
+                getSharedPreferences("projects",MODE_PRIVATE).edit().putBoolean(app.packageName(),!app.mine()).apply();loadApps();})
+            .setNegativeButton("Close",null).show();
+    }
+    private void stopDiscovery() {
+        if (discovery != null) discovery.stop();
+        discovery = null;
+    }
+    void copyIp(){if(addresses.isEmpty())return;getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Wi-Fi Address",addresses));Toast.makeText(this,"Address copied",Toast.LENGTH_SHORT).show();}
+    void refresh(){
+        DebugState state;
+        try{state=DebugState.fromSetting(Settings.Global.getString(getContentResolver(),"adb_wifi_enabled"));}
+        catch(SecurityException|IllegalArgumentException e){state=DebugState.UNKNOWN;}
+        renderDebugState(state);
+        Set<String> ipv4 = new LinkedHashSet<>();
+        Set<String> ipv6 = new LinkedHashSet<>();
+        boolean wifi = false;
+        boolean unavailable = false;
+        try {
+            ConnectivityManager cm = getSystemService(ConnectivityManager.class);
+            // Inspect Wi-Fi networks specifically, rather than accidentally displaying a VPN address.
+            for (Network n : cm.getAllNetworks()) {
+                NetworkCapabilities caps = cm.getNetworkCapabilities(n);
+                if (caps == null || !caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                        || caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) continue;
+                wifi = true;
+                LinkProperties props = cm.getLinkProperties(n);
+                if (props == null) continue;
+                for (LinkAddress link : props.getLinkAddresses()) {
+                    var address = link.getAddress();
+                    if (address.isLoopbackAddress() || address.isLinkLocalAddress() || address.isAnyLocalAddress()) continue;
+                    if (address instanceof Inet4Address) ipv4.add(address.getHostAddress());
+                    else ipv6.add(address.getHostAddress());
+                }
+            }
+        } catch (SecurityException e) { unavailable = true; }
+        List<String> display = new ArrayList<>(ipv4);
+        display.addAll(ipv6);
+        if (state == DebugState.OFF || display.isEmpty()) {
+            stopDiscovery();
+        } else if (discovery == null) {
+            discovery = new AdbDiscovery(getSystemService(android.net.nsd.NsdManager.class));
+            discovery.start();
+        }
+        endpoint = discovery == null ? "" : discovery.endpoint(display);
+        addresses = endpoint.isEmpty() ? String.join("\n", display) : endpoint;
+        copyButton.setText(endpoint.isEmpty() ? "Copy IP" : "Copy");
+        ipText.setMaxLines(!endpoint.isEmpty() && !endpoint.startsWith("[") ? 1 : 2);
+        ipText.setText(!addresses.isEmpty() ? addresses : unavailable ? "Unavailable" : wifi ? "Waiting for IP" : "Not Connected");
+        copyButton.setEnabled(!addresses.isEmpty());
+        copyButton.setAlpha(addresses.isEmpty() ? 0.45f : 1f);
+        ipText.setContentDescription("Wi-Fi address: " + ipText.getText());
+
+        Date now=new Date();
+        String date=new SimpleDateFormat("MMMM d, yyyy",Locale.getDefault()).format(now);
+        String time=android.text.format.DateFormat.getTimeFormat(this).format(now);
+        clock.setText(date+(board.narrow?"\n":"   |   ")+time);
+        Intent status=registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        ActivityManager.MemoryInfo ram=new ActivityManager.MemoryInfo();
+        getSystemService(ActivityManager.class).getMemoryInfo(ram);
+        memory.setText(String.format(Locale.getDefault(),board.narrow?"%.1f GB":"%.1f GB Avail.",ram.availMem/1e9));
+        String debug="Unknown";
+        try {
+            DebugState enabled=DebugState.fromSetting(Settings.Global.getString(getContentResolver(),"adb_enabled"));
+            debug=enabled==DebugState.ON?"On":enabled==DebugState.OFF?"Off":"Unknown";
+        } catch(SecurityException ignored){}
+        Intent cable=registerReceiver(null,new IntentFilter("android.hardware.usb.action.USB_STATE"));
+        String data=cable==null||!cable.hasExtra("connected")?"Status Unknown":
+                !cable.getBooleanExtra("connected",false)?"Disconnected":
+                !cable.getBooleanExtra("configured",false)?"USB Unconfigured":
+                cable.getBooleanExtra("adb",false)?"ADB Configured":"Data Connected";
+        usb.setText("USB Debugging  "+debug+"\n"+data);
+        int level=status==null?-1:status.getIntExtra(BatteryManager.EXTRA_LEVEL,-1);
+        int max=status==null?-1:status.getIntExtra(BatteryManager.EXTRA_SCALE,-1);
+        battery.setText(level>=0&&max>0?Math.round(level*100f/max)+"%":"Unknown");
+        int chargingState=status==null?-1:status.getIntExtra(BatteryManager.EXTRA_STATUS,-1);
+        charging.setText(chargingState==BatteryManager.BATTERY_STATUS_CHARGING?"Charging":chargingState==BatteryManager.BATTERY_STATUS_FULL?"Full":chargingState==BatteryManager.BATTERY_STATUS_DISCHARGING?"On Battery":chargingState==BatteryManager.BATTERY_STATUS_NOT_CHARGING?"Not Charging":"Unknown");
+        try{int thermalState=getSystemService(PowerManager.class).getCurrentThermalStatus();String[] names={"Normal","Light","Moderate","Severe","Critical","Emergency","Shutdown"};
+            thermal.setText(thermalState>=0&&thermalState<names.length?names[thermalState]:"Unknown");thermal.setTextColor(thermalState>=3?0xffffbf7b:DashboardLayout.CYAN);
+        }catch(SecurityException e){thermal.setText("Unknown");}
+        try{long available=new StatFs(Environment.getDataDirectory().getPath()).getAvailableBytes();storage.setText(String.format(Locale.getDefault(),"%.0f GB Free",available/1_000_000_000d));}
+        catch(IllegalArgumentException e){storage.setText("Unknown");}
+    }
+    private String endpoint="";
+    private DebugState wirelessState;
+    void renderDebugState(DebugState state){wirelessState=state;open.setText(state==DebugState.OFF?"Enable":"Settings");stateText.setText(state==DebugState.ON?"On":state==DebugState.OFF?"Off":"Unknown");stateText.setTextColor(state==DebugState.ON?DashboardLayout.CYAN:0xffffbf7b);}
+    private void link(String url) {
+        if(!tryOpen(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(url))))
+            Toast.makeText(this,"No browser available.",Toast.LENGTH_SHORT).show();
+    }
+    private void wireless() {
+        if(wirelessState!=DebugState.OFF || checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS)!=android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            openDebugging();
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle("Enable Wireless Debugging?")
+            .setMessage("Use only on a trusted network. Android may ask you to approve this Wi-Fi network.")
+            .setPositiveButton("Enable",(d,w)->{
+                try {
+                    if(Settings.Global.putInt(getContentResolver(),"adb_wifi_enabled",1)) {
+                        handler.postDelayed(()->{
+                            if(hasWindowFocus() && wirelessState!=DebugState.ON) openDebugging();
+                        },3000);
+                        return;
+                    }
+                } catch(SecurityException ignored){}
+                openDebugging();
+            }).setNegativeButton("Cancel",null).show();
+    }
+    private void pair() {
+        String address=endpoint;
+        String command=address.isEmpty()?"adb connect IP:PORT":"adb connect "+address;
+        new AlertDialog.Builder(this).setTitle("Pair & Connect")
+            .setMessage("Use the same trusted Wi-Fi on both devices.\n\nFirst time? Open Wireless debugging and choose Pair device with pairing code. On your computer, run adb pair IP:PAIRING_PORT using the address in that dialog. Enter the code when prompted.\n\nAlready paired? Use the connection port on the main Wireless debugging screen.\n\n"+command+
+                "\n\nRun adb devices -l on your computer to verify the connection.")
+            .setPositiveButton("Open Settings",(d,w)->openDebugging())
+            .setNeutralButton(address.isEmpty()?"Refresh":"Copy Command",(d,w)->{
+                if(address.isEmpty()){stopDiscovery();refresh();}
+                else getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("ADB",command));
+            }).setNegativeButton("Close",null).show();
+    }
+    private void quickSettings() {
+        String[] labels={"Wireless Debugging","Developer Options","Wi-Fi","Bluetooth","Applications","XR Capabilities","System Settings"};
+        String[] actions={"",Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS,Settings.ACTION_WIFI_SETTINGS,
+                Settings.ACTION_BLUETOOTH_SETTINGS,Settings.ACTION_APPLICATION_SETTINGS,"",Settings.ACTION_SETTINGS};
+        new AlertDialog.Builder(this).setTitle("Quick Settings").setItems(labels,(d,i)->{
+            if(i==0) wireless();
+            else if(i==5) deviceInfo();
+            else openSettings(new Intent(actions[i]));
+        }).setNegativeButton("Close",null).show();
+    }
+    private void deviceInfo() {
+        Intent b=registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        String temp=b!=null&&b.hasExtra(BatteryManager.EXTRA_TEMPERATURE)?
+                b.getIntExtra(BatteryManager.EXTRA_TEMPERATURE,0)/10f+" °C":"Unknown";
+        String signal="Unknown";
+        try {
+            var wifi=getApplicationContext().getSystemService(android.net.wifi.WifiManager.class);
+            var connection=wifi==null?null:wifi.getConnectionInfo();
+            if(connection!=null){
+                int rssi=connection.getRssi();
+                if(rssi>-127 && rssi<0) signal=(rssi>=-55?"Excellent":rssi>=-67?"Good":rssi>=-75?"Fair":"Weak")+" ("+rssi+" dBm)";
+            }
+        } catch(SecurityException ignored){}
+        long minutes=SystemClock.elapsedRealtime()/60000;
+        List<String> features=new ArrayList<>();
+        for(var feature:getPackageManager().getSystemAvailableFeatures()){
+            String name=feature.name;
+            if(name!=null && name.contains(".xr."))
+                features.add(name.replace("android.software.xr.api.","").replace("android.hardware.xr.input.","")
+                    .replace("hand_tracking","Hand Tracking").replace("openxr","OpenXR").replace("spatial","Spatial")+
+                    (feature.version>0?" (feature "+feature.version+")":""));
+        }
+        Collections.sort(features);
+        String body=Build.MANUFACTURER+" "+Build.MODEL+"\nAndroid "+Build.VERSION.RELEASE+" · API "+Build.VERSION.SDK_INT+
+            "\nUptime   "+minutes/60+"h "+minutes%60+"m\nBattery   "+battery.getText()+" · "+charging.getText()+
+            "\nBattery Temperature   "+temp+"\nThermal   "+thermal.getText()+"\nStorage   "+storage.getText()+
+            "\nAvailable Memory   "+memory.getText()+"\nWi-Fi Signal   "+signal+"\n\nXR Capabilities\n"+
+            (features.isEmpty()?"No XR features reported":String.join("\n",features))+
+            "\n\nAndroid reports these features. App permissions and runtime support can vary.";
+        new AlertDialog.Builder(this).setTitle("Device Info").setMessage(body)
+            .setNeutralButton("Copy Diagnostics",(d,w)->getSystemService(ClipboardManager.class)
+                .setPrimaryClip(ClipData.newPlainText("Device Info",body))).setPositiveButton("Close",null).show();
+    }
+    void openDebugging() {
+
+        // Supported on some Android builds; failures fall through to the public Developer Options action.
+
+        Intent direct = new Intent().setClassName("com.android.settings", "com.android.settings.Settings$WirelessDebuggingActivity");
+
+        if (tryOpen(direct)) return;
+
+        Bundle args = new Bundle();
+
+        args.putString(":settings:fragment_args_key", "toggle_adb_wireless");
+
+        Intent developer = new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+
+                .putExtra(":settings:show_fragment_args", args)
+
+                .putExtra(":settings:fragment_args_key", "toggle_adb_wireless");
+
+        if (tryOpen(developer)) {
+
+            Toast.makeText(this, "Select Wireless debugging, then Use wireless debugging.", Toast.LENGTH_LONG).show();
+
+            return;
+
+        }
+
+        openSettings(new Intent(Settings.ACTION_SETTINGS));
+
+    }
+
+
+
+    private boolean tryOpen(Intent intent) {
+
+        try { startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true; }
+
+        catch (ActivityNotFoundException | SecurityException e) { return false; }
+
+    }
+
+    private void openSettings(Intent intent) {
+
+        if (!tryOpen(intent) && !tryOpen(new Intent(Settings.ACTION_SETTINGS)))
+
+            Toast.makeText(this, "Settings could not be opened on this headset.", Toast.LENGTH_LONG).show();
+
+    }
+
+}

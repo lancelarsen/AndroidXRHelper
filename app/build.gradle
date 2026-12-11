@@ -1,0 +1,19 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.lancelarsen.xrhelper'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.lancelarsen.xrhelper'
+        minSdk 30
+        targetSdk 36
+        versionCode 5
+        versionName '0.4.0'
+        testInstrumentationRunner 'com.lancelarsen.xrhelper.SmokeTest'
+    }
+    if (providers.gradleProperty('directEnable').orNull == 'true') {
+        sourceSets.debug.manifest.srcFile 'src/direct/AndroidManifest.xml'
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    lint { abortOnError true }
+}
+dependencies { testImplementation 'junit:junit:4.13.2' }
