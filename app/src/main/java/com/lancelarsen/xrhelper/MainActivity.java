@@ -236,7 +236,7 @@ public class MainActivity extends Activity {
         board.gauge("battery",level,max);
         battery.setText(level>=0&&max>0?Math.round(level*100f/max)+"%":"Unknown");
         int chargingState=status==null?-1:status.getIntExtra(BatteryManager.EXTRA_STATUS,-1);
-        charging.setText(chargingState==BatteryManager.BATTERY_STATUS_CHARGING?"Charging":chargingState==BatteryManager.BATTERY_STATUS_FULL?"Full":chargingState==BatteryManager.BATTERY_STATUS_DISCHARGING?"On Battery":chargingState==BatteryManager.BATTERY_STATUS_NOT_CHARGING?"Not Charging":"Unknown");
+        renderCharging(chargingState);
         temperature.setText(batteryTemperature(status));
         temperature.setContentDescription("Battery temperature "+temperature.getText());
         try{int thermalState=getSystemService(PowerManager.class).getCurrentThermalStatus();String[] names={"Normal","Light","Moderate","Severe","Critical","Emergency","Shutdown"};
@@ -345,6 +345,17 @@ public class MainActivity extends Activity {
         if (offerShortcut) guide.action("Open Developer Options",this::openDeveloperShortcut);
         return guide.action("Open About Device",this::openBuildNumber)
             .present();
+    }
+
+    void renderCharging(int status) {
+        board.views.get("batteryIcon").setActivated(status == BatteryManager.BATTERY_STATUS_CHARGING);
+        charging.setText(switch (status) {
+            case BatteryManager.BATTERY_STATUS_CHARGING -> "Charging";
+            case BatteryManager.BATTERY_STATUS_FULL -> "Full";
+            case BatteryManager.BATTERY_STATUS_DISCHARGING -> "On Battery";
+            case BatteryManager.BATTERY_STATUS_NOT_CHARGING -> "Not Charging";
+            default -> "Unknown";
+        });
     }
 
     static String batteryTemperature(Intent status) {

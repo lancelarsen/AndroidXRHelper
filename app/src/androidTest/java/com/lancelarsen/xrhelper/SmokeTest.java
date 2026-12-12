@@ -24,6 +24,8 @@ public class SmokeTest extends Instrumentation {
                     app.refresh();
                     result.putString("development",android.provider.Settings.Global.getString(
                             app.getContentResolver(),android.provider.Settings.Global.DEVELOPMENT_SETTINGS_ENABLED));
+                    result.putString("batteryIcon",app.board.views.get("batteryIcon").isActivated()?"bolt":"plain");
+                    result.putString("charging",app.charging.getText().toString());
                     result.putString("temperature",app.temperature.getText().toString());
                     result.putString("wireless",app.stateText.getText().toString());
                     result.putString("action",((TextView)app.board.views.get("pair")).getText().toString());
@@ -91,6 +93,13 @@ public class SmokeTest extends Instrumentation {
             View control=view.views.get(key);
             require(control.getLeft()>=40 && control.getTop()>=40 && control.getRight()<=width-40
                     && control.getBottom()<=height-20,"Missing dashboard padding at "+key);
+        }
+        if (!view.narrow) {
+            int inset=view.views.get("batteryGauge").getLeft()-view.views.get("batteryCard").getLeft();
+            for(String key:new String[]{"thermal","storage","memory"}) {
+                int other=view.views.get(key+"Gauge").getLeft()-view.views.get(key+"Card").getLeft();
+                require(Math.abs(inset-other)<=1,"Misaligned gauge: "+key);
+            }
         }
         View health=view.views.get("healthPanel");require(health.getBottom()<=height&&health.getTop()>view.scroll.getBottom(),"Health dock overlaps app grid");
         require(view.views.get("wifi").getWidth()==view.views.get("network").getWidth()
