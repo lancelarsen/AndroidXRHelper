@@ -21,8 +21,16 @@ final class DashboardLayout extends ViewGroup {
     DashboardLayout(Context context) {
         super(context);
         setBackgroundResource(R.drawable.dashboard_background);
-        // Keep text legible where the bright arc crosses the status rows.
-        getBackground().mutate().setColorFilter(0x44001a22, PorterDuff.Mode.SRC_ATOP);
+        add("frame",new View(context)).setBackground(panel(0x77192354,0x89161140,64));
+        add("connections",new View(context)).setBackground(panel(0xd0353978,0xde171636,46));
+        for(String key : new String[]{"battery","thermal","storage","memory"}) {
+            add(key+"Card",new View(context)).setBackground(panel(0xeb373d81,0xee16173e,40));
+        }
+        add("footer",new View(context)).setBackground(panel(0xe215153f,0xf00c0929,40));
+        add("batteryGauge",new Gauge(context,0xff29ffbe));
+        add("thermalGauge",new Gauge(context,0xff29ceff));
+        add("storageGauge",new Gauge(context,0xff539aff));
+        add("memoryGauge",new Gauge(context,0xffbd93ff));
         // Clip the ScrollView itself to its viewport, including hardware-accelerated drawing.
         // Its own clipChildren setting only clips the grid's descendants.
         setClipChildren(true);
@@ -54,17 +62,45 @@ final class DashboardLayout extends ViewGroup {
         if (icon != 0) { b.setTag(icon); }
         return b;
     }
+    private static final class Gauge extends View {
+        final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        final int accent;
+        float fraction;
+        Gauge(Context context,int accent) {
+            super(context);
+            this.accent=accent;
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+        }
+        @Override protected void onDraw(Canvas canvas) {
+            float edge=getWidth()/16f, end=getWidth()-edge;
+            paint.setStrokeWidth(edge*1.5f);
+            paint.setColor(0x555ea6dc);
+            canvas.drawArc(edge,edge,end,end,150,240,false,paint);
+            paint.setColor(accent);
+            canvas.drawArc(edge,edge,end,end,150,240*fraction,false,paint);
+        }
+    }
+    void gauge(String key,long amount,long total) {
+        Gauge gauge=(Gauge)views.get(key+"Gauge");
+        gauge.fraction=total>0 ? Math.max(0,Math.min(1,(float)amount/total)) : 0;
+        gauge.invalidate();
+    }
+    static Drawable panel(int top,int bottom,float radius) {
+        GradientDrawable shape=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{top,bottom});
+        shape.setCornerRadius(radius);
+        shape.setStroke(2,0xbeb9ccff);
+        return shape;
+    }
     static Drawable buttonBackground(boolean primary) {
-        GradientDrawable shape = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                primary ? new int[]{0xff7bfbfa, CYAN} : new int[]{0xff063d4b,0xff032a36});
-        shape.setCornerRadius(80); if (!primary) shape.setStroke(2, 0xff4797a5);
+        Drawable shape=primary ? panel(0xff9effff,CYAN,80) : panel(0xcd424a91,0xe11e204c,80);
         return new RippleDrawable(android.content.res.ColorStateList.valueOf(0x558affff),shape,null);
     }
-    static Drawable glass(boolean selected) {
-        GradientDrawable shape = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{selected ? 0xff155674 : 0xff074252, 0xff032c3a});
-        shape.setCornerRadius(32); shape.setStroke(selected ? 3 : 2, selected ? CYAN : 0xff26899c);
-        return new RippleDrawable(android.content.res.ColorStateList.valueOf(0x558affff),shape,null);
+    void selectTab(TextView tab,boolean selected) {
+        tab.setSelected(selected);
+        tab.setBackground(buttonBackground(selected));
+        tab.setTextColor(selected ? 0xff001931 : WHITE);
     }
     void place(String key, float x, float y, float w, float h) { boxes.put(key,new float[]{x,y,w,h}); }
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
@@ -76,43 +112,49 @@ final class DashboardLayout extends ViewGroup {
         scale = Math.min(usableW/designW, usableH/(narrow?1000f:835f));
         float h = usableH/scale;
         boxes.clear();
+        place("frame",14,14,designW-28,h-28);
         if (!narrow) {
-            place("android",42,39,293,57); place("logo",354,39,385,57);
-            place("clock",760,30,480,74); place("quick",1280,35,265,64);
-            place("topLine",40,130,1506,3);place("bottomLine",40,284,1506,3);
-            place("network",40,169,74,74);place("usbTitle",128,154,202,40);place("usbState",338,154,98,40);place("usb",128,198,304,56);place("divideA",440,156,2,104);
-            place("wifi",455,169,74,74);place("debugTitle",548,154,243,40);place("state",801,154,125,40);
-            place("ip",548,198,380,56);
-            place("open",940,173,172,70);place("pair",1128,173,244,70);place("copy",1388,173,158,70);
-            place("appsIcon",50,330,54,54);place("appsTitle",130,318,540,76);
-            place("info",1085,322,245,70);place("all",1350,322,195,70);
-            place("apps",28,408,1480,Math.max(0,h-408-204));
-            float y=h-199;
-            place("healthPanel",20,y,1546,138);place("healthIcon",58,y+37,70,64);
-            place("batteryIcon",165,y+37,64,64);place("batteryLabel",246,y+22,150,40);place("charging",361,y+68,160,44);place("battery",246,y+68,108,44);
-            place("healthDividerA",528,y+25,2,88);place("healthDividerB",853,y+25,2,88);place("healthDividerC",1222,y+25,2,88);
-            place("thermalIcon",565,y+37,64,64);place("thermalLabel",649,y+22,185,40);place("thermal",649,y+68,185,44);
-            place("storageIcon",883,y+37,64,64);place("storageLabel",965,y+22,240,40);place("storage",965,y+68,240,44);
-            place("memoryIcon",1254,y+37,64,64);place("memoryLabel",1336,y+22,205,40);place("memory",1336,y+68,205,44);
+            place("android",78,55,260,51); place("logo",354,55,345,51);
+            place("clock",740,45,460,70); place("quick",1235,48,270,64);
+            place("connections",60,137,1466,126);
+            place("network",91,168,64,64); place("usbTitle",172,157,195,40);
+            place("usbState",373,157,103,40); place("usb",172,197,325,50);
+            place("wifi",492,168,64,64); place("debugTitle",574,157,245,40);
+            place("state",825,157,120,40); place("ip",574,197,370,50);
+            place("copy",950,167,145,66); place("open",1110,167,150,66);
+            place("pair",1275,167,226,66);
+            place("mine",542,288,245,68); place("all",799,288,245,68);
+            place("info",1280,288,220,68);
+            place("apps",73,374,1440,h-640);
         } else {
-            place("android",26,38,198,39);place("logo",237,38,262,39);place("clock",517,18,253,80);
-            place("topLine",25,111,750,3);place("bottomLine",25,450,750,3);
-            place("network",30,137,64,64);place("usbTitle",112,126,202,40);place("usbState",322,126,145,40);place("usb",112,166,360,52);place("quick",495,134,270,72);
-            place("wifi",30,263,64,64);place("debugTitle",112,232,243,40);place("state",365,232,135,40);
-            place("ip",112,272,405,52);place("open",495,248,270,72);
-            place("info",30,359,222,66);place("pair",270,359,269,66);place("copy",555,359,210,66);
-            place("appsIcon",30,486,44,44);place("appsTitle",95,478,350,62);place("all",570,478,195,62);
-            place("apps",25,557,752,Math.max(0,h-557-237));
-            float y=h-232;
-            place("healthPanel",15,y,770,169);place("healthIcon",35,y+60,50,50);
-            String[] keys={"battery","thermal","storage","memory"};
-            for(int i=0;i<keys.length;i++){
-                float x=100+i*170;
-                place(keys[i]+"Label",x,y+26,150,36);place(keys[i],x,y+66,146,49);
-            }
-            place("charging",100,y+115,161,34);
+            place("android",45,45,183,36);place("logo",240,45,241,36);place("clock",495,24,250,80);
+            place("connections",32,120,736,335);
+            place("network",55,146,60,60);place("usbTitle",130,132,202,40);place("usbState",338,132,135,40);
+            place("usb",130,172,350,52);place("quick",490,144,258,72);
+            place("wifi",55,256,60,60);place("debugTitle",130,240,243,40);place("state",380,240,108,40);
+            place("ip",130,280,350,52);place("open",490,254,258,72);
+            place("info",52,360,208,66);place("pair",275,360,250,66);place("copy",540,360,208,66);
+            place("mine",150,480,245,68);place("all",405,480,245,68);
+            place("apps",40,560,720,h-834);
         }
-        place("credit",designW/2-225,h-58,278,52);place("bar",designW/2+64,h-58,12,52);place("repo",designW/2+85,h-58,150,52);
+        float y=h-250;
+        place("healthPanel",36,y,designW-72,162);
+        String[] keys={"battery","thermal","storage","memory"};
+        for(int i=0;i<keys.length;i++) {
+            String key=keys[i];
+            float x=narrow?40+i*182:61+i*370;
+            place(key+"Card",x,y,narrow?174:354,162);
+            if(!narrow) {
+                place(key+"Gauge",x+14,y+28,116,116);
+                place(key+"Icon",x+47,y+61,50,50);
+            }
+            float left=x+(narrow?15:145), labelWidth=narrow?144:195;
+            place(key+"Label",left,y+(i==0?16:30),labelWidth,38);
+            place(key,left,y+(i==0?54:70),labelWidth,50);
+            if(i==0) place("charging",left,y+104,labelWidth,38);
+        }
+        place("footer",designW/2-248,h-84,496,58);
+        place("credit",designW/2-225,h-81,278,52);place("bar",designW/2+64,h-81,12,52);place("repo",designW/2+85,h-81,150,52);
         float fontScale = Math.min(getResources().getConfiguration().fontScale,1.3f);
         for (var e:sizes.entrySet()) {
             TextView t=e.getKey(); t.setTextSize(TypedValue.COMPLEX_UNIT_PX,e.getValue()*scale*fontScale);
@@ -144,6 +186,9 @@ final class DashboardLayout extends ViewGroup {
         }
         grid.setColumnCount(columns);
         float[] area=boxes.get("apps");
+        int emptyColumns=Math.max(0,columns-grid.getChildCount());
+        int inset=Math.round(emptyColumns*(tile+2*gap)/2f);
+        scroll.setPadding(inset,0,inset,0);
         scroll.measure(MeasureSpec.makeMeasureSpec(Math.round(area[2]*scale),MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(Math.round(area[3]*scale),MeasureSpec.EXACTLY));
     }
     @Override protected void onLayout(boolean changed,int l,int t,int r,int b) {

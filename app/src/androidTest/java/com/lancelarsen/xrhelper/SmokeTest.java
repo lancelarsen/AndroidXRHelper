@@ -96,7 +96,6 @@ public class SmokeTest extends Instrumentation {
             for(int i=0;i<names.length;i++){
                 LinearLayout tile=new LinearLayout(app);tile.setOrientation(LinearLayout.VERTICAL);
                 ImageView icon=new ImageView(app);icon.setImageResource(icons[i]);
-                icon.setBackgroundResource(R.drawable.app_tile_glass);
                 tile.addView(icon,new LinearLayout.LayoutParams(-1,0,1));
                 TextView label=new TextView(app);label.setText(names[i]);label.setMaxLines(1);label.setTextColor(Color.WHITE);label.setGravity(Gravity.CENTER);tile.addView(label);
                 view.grid.addView(tile);
