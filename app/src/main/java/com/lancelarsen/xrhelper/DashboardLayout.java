@@ -20,7 +20,7 @@ final class DashboardLayout extends ViewGroup {
     float scale;
     DashboardLayout(Context context) {
         super(context);
-        add("frame",new View(context)).setBackground(glass(0x55323a61,0x44343a56,82,true));
+        setBackgroundColor(Color.BLACK);
         add("connections",new View(context)).setBackground(panel(0xe3293552,0xea131933,46));
         for(String key : new String[]{"battery","thermal","storage","memory"}) {
             add(key+"Card",new View(context)).setBackground(panel(0xe42d3e5c,0xed0c192d,53));
@@ -92,9 +92,6 @@ final class DashboardLayout extends ViewGroup {
         gauge.invalidate();
     }
     static Drawable panel(int top,int bottom,float radius) {
-        return glass(top,bottom,radius,false);
-    }
-    private static Drawable glass(int top,int bottom,float radius,boolean frame) {
         return new Drawable() {
             final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
             @Override public void draw(Canvas canvas) {
@@ -103,21 +100,17 @@ final class DashboardLayout extends ViewGroup {
                 if(w==0 || h==0)return;
                 canvas.save();
                 canvas.translate(bounds.left,bounds.top);
-                float unit=Math.min(1.5f,h/(frame?924:radius==53?160:radius==46?115:65));
+                float unit=Math.min(1.5f,h/(radius==53?160:radius==46?115:65));
                 float r=Math.min(h/2,radius*unit);
                 paint.setStyle(Paint.Style.FILL);
-                // Leave the app viewport completely clear. Only the header and footer need shading.
-                paint.setShader(frame
-                        ? new LinearGradient(0,0,0,h,new int[]{top,top,0,0,bottom,bottom},
-                                new float[]{0,.08f,.16f,.90f,.95f,1},Shader.TileMode.CLAMP)
-                        : new LinearGradient(0,0,0,h,top,bottom,Shader.TileMode.CLAMP));
+                paint.setShader(new LinearGradient(0,0,0,h,top,bottom,Shader.TileMode.CLAMP));
                 canvas.drawRoundRect(0,0,w,h,r,r,paint);
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setShader(new LinearGradient(0,0,w,h,new int[]{0xffa3faff,0xffffffff,0xfff2baff,0xffc8efff,0xffd99aff},null,Shader.TileMode.CLAMP));
                 for(int i=12;i>0;i--){
                     float d=i*unit;
                     paint.setStrokeWidth(d*2);
-                    paint.setAlpha(frame ? (i==1?125:3) : (i==1?245:14));
+                    paint.setAlpha(i==1?245:14);
                     canvas.drawRoundRect(d,d,w-d,h-d,r-d,r-d,paint);
                 }
                 if(radius==53 || radius==46) {
@@ -159,10 +152,12 @@ final class DashboardLayout extends ViewGroup {
         int usableW = width-getPaddingLeft()-getPaddingRight(), usableH=height-getPaddingTop()-getPaddingBottom();
         narrow = usableW < usableH || usableW / getResources().getDisplayMetrics().density < 700;
         float designW = narrow ? 800 : 1586;
-        scale = Math.min(usableW/designW, usableH/(narrow?1000f:835f));
-        float h = usableH/scale;
+        // Fit the controls themselves into the inset-safe area, trimming the old frame margins.
+        float trimX=narrow?22:54, trimTop=narrow?16:48, trimBottom=42;
+        float minHeight=narrow?1000:835;
+        scale=Math.min(usableW/(designW-2*trimX),usableH/(minHeight-trimTop-trimBottom));
+        float h=usableH/scale+trimTop+trimBottom;
         boxes.clear();
-        place("frame",narrow?14:33,narrow?14:33,designW-(narrow?28:66),h-(narrow?28:68));
         if (!narrow) {
             place("android",105,65,267,49); place("logo",378,68,326,50);
             place("clock",730,63,432,62); place("line0",1189,81,2,28);
@@ -206,6 +201,7 @@ final class DashboardLayout extends ViewGroup {
             if(i==0) place("charging",left,y+98,labelWidth,38);
         }
         place("credit",center-245,h-102,297,52);place("bar",center+68,h-102,12,52);place("repo",center+96,h-102,155,52);
+        for(float[] box:boxes.values()) box[1]-=trimTop;
         float fontScale = Math.min(getResources().getConfiguration().fontScale,1.3f);
         for (var e:sizes.entrySet()) {
             TextView t=e.getKey(); t.setTextSize(TypedValue.COMPLEX_UNIT_PX,e.getValue()*scale*fontScale);
@@ -245,7 +241,7 @@ final class DashboardLayout extends ViewGroup {
     }
     @Override protected void onLayout(boolean changed,int l,int t,int r,int b) {
         for(var e:views.entrySet()) {float[] box=boxes.get(e.getKey());if(box==null)continue;
-            int offset=Math.max(0,Math.round((getWidth()-getPaddingLeft()-getPaddingRight()-(narrow?800:1586)*scale)/2));
+            int offset=Math.round((getWidth()-getPaddingLeft()-getPaddingRight()-(narrow?800:1586)*scale)/2);
             int x=getPaddingLeft()+offset+Math.round(box[0]*scale),y=getPaddingTop()+Math.round(box[1]*scale);
             e.getValue().layout(x,y,x+Math.round(box[2]*scale),y+Math.round(box[3]*scale));}
     }
