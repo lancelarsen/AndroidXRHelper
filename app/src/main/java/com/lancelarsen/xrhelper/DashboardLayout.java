@@ -16,7 +16,7 @@ final class DashboardLayout extends ViewGroup {
     private final Map<String, float[]> boxes = new HashMap<>();
     final GridLayout grid;
     final ScrollView scroll;
-    private static final int EDGE_PX = 20;
+    private static final int SIDE_PX = 40, TOP_PX = 40, BOTTOM_PX = 20;
     boolean narrow;
     float scale;
     DashboardLayout(Context context) {
@@ -151,9 +151,9 @@ final class DashboardLayout extends ViewGroup {
         int width = MeasureSpec.getSize(widthSpec), height = MeasureSpec.getSize(heightSpec);
         setMeasuredDimension(width,height);
         int usableW = width-getPaddingLeft()-getPaddingRight(), usableH=height-getPaddingTop()-getPaddingBottom();
-        // System insets come from view padding. Reserve another 20 physical pixels per edge.
-        usableW=Math.max(1,usableW-2*EDGE_PX);
-        usableH=Math.max(1,usableH-2*EDGE_PX);
+        // System insets come from view padding. Apply physical pixel margins inside those insets.
+        usableW=Math.max(1,usableW-2*SIDE_PX);
+        usableH=Math.max(1,usableH-TOP_PX-BOTTOM_PX);
         narrow = usableW < usableH || usableW / getResources().getDisplayMetrics().density < 700;
         float designW = narrow ? 800 : 1586;
         // Fit the controls themselves into the inset-safe area, trimming the old frame margins.
@@ -247,7 +247,7 @@ final class DashboardLayout extends ViewGroup {
         for(var e:views.entrySet()) {float[] box=boxes.get(e.getKey());if(box==null)continue;
             // Horizontal centering already includes both edge margins.
             int offset=Math.round((getWidth()-getPaddingLeft()-getPaddingRight()-(narrow?800:1586)*scale)/2);
-            int x=getPaddingLeft()+offset+Math.round(box[0]*scale),y=getPaddingTop()+EDGE_PX+Math.round(box[1]*scale);
+            int x=getPaddingLeft()+offset+Math.round(box[0]*scale),y=getPaddingTop()+TOP_PX+Math.round(box[1]*scale);
             e.getValue().layout(x,y,x+Math.round(box[2]*scale),y+Math.round(box[3]*scale));}
     }
 }
