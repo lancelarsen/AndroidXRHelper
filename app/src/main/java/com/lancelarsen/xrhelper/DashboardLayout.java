@@ -106,25 +106,6 @@ final class DashboardLayout extends ViewGroup {
                 paint.setStyle(Paint.Style.FILL);
                 paint.setShader(new LinearGradient(0,0,0,h,top,bottom,Shader.TileMode.CLAMP));
                 canvas.drawRoundRect(0,0,w,h,r,r,paint);
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setShader(new LinearGradient(0,0,w,h,new int[]{0xffa3faff,0xffffffff,0xfff2baff,0xffc8efff,0xffd99aff},null,Shader.TileMode.CLAMP));
-                for(int i=12;i>0;i--){
-                    float d=i*unit;
-                    paint.setStrokeWidth(d*2);
-                    paint.setAlpha(i==1?245:14);
-                    canvas.drawRoundRect(d,d,w-d,h-d,r-d,r-d,paint);
-                }
-                if(radius==53 || radius==46) {
-                    paint.setShader(new LinearGradient(0,0,w,0,
-                            new int[]{0xff70fffa,0x00a5cfff,0x00a9beff,0xffcb88ff},null,Shader.TileMode.CLAMP));
-                    for(int i=1;i<=20;i++) {
-                        float d=i*unit;
-                        paint.setStrokeWidth(2*d);
-                        paint.setAlpha((20-i)/2);
-                        canvas.drawRoundRect(d,d,w-d,h-d,r-d,r-d,paint);
-                    }
-                }
-                paint.setAlpha(255);
                 canvas.restore();
             }
             @Override public void setAlpha(int alpha) {paint.setAlpha(alpha);}
