@@ -25,11 +25,14 @@ On macOS or Linux, use `./gradlew assembleDebug`. If multiple devices appear, ad
 
 ## Connect Over Wi-Fi
 
-Select **Pair & Connect** for the setup guide. Use the same trusted network on the headset and computer. On the tested AURA, **Settings** opens Developer Options at Wireless debugging. Select that row and approve the network if Android asks.
+Connect the headset and computer to the same trusted Wi-Fi network. Select **Wireless Debugging** on the dashboard to open settings. Turn on wireless debugging and approve the network if Android asks.
 
-For the first connection, choose **Pair device with pairing code** in Android. Run `adb pair IP:PAIRING_PORT` on your computer with the temporary address from that dialog. Enter the code when prompted.
+In **Pair & Connect**, choose the path for your computer.
 
-Once paired, use the address on the dashboard with `adb connect IP:PORT`. **Copy** puts the address on the headset clipboard. **Copy Command** includes the command. Check `adb devices -l` on your computer to confirm authorization. The port can change. If discovery fails, use **Refresh** in the pairing guide or check the main Wireless debugging screen. [Android ADB guide](https://developer.android.com/tools/adb)
+- **Pair a New Computer** — Open **Pair device with pairing code** on the headset. On your computer, run `adb pair IP:PAIRING_PORT` with the temporary address from that dialog. Enter the code when prompted.
+- **Connect a Paired Computer** — Run `adb connect IP:PORT` with the current address on the main Wireless debugging screen. This port differs from the pairing port and can change. **Copy Command on Headset** copies the command to the headset clipboard.
+
+Run `adb devices -l` on your computer to verify the connection. See the [Android ADB guide](https://developer.android.com/tools/adb).
 
 USB debugging, cable configuration, and wireless debugging are separate indicators. A configured USB connection alone cannot confirm computer authorization. Android may hide the USB state or debugging settings. Unknown means the app could not read the value.
 
@@ -50,6 +53,8 @@ When wireless debugging is off, **Enable** asks for confirmation before requesti
 My Apps lists likely sideloaded launcher apps with the most recently updated first. Android sometimes omits the installer, so an unknown source can include a store app. System apps, test-only packages, and recognized store installs are excluded by default. Hold an icon in **All Apps** to add it or in **My Apps** to hide it. Your choices survive updates. Android controls which launcher activities are visible.
 
 ## Device Info and Quick Settings
+
+The battery and storage gauges show the fraction remaining, from red at empty to green at full. The thermal arc shows battery temperature on a 0–60 °C scale. Android’s thermal status determines its color. The RAM gauge shows available memory and turns red when Android reports low memory. Storage and RAM totals reflect the data partition and memory available to Android, in decimal GB.
 
 Select the health panel for battery temperature, memory, thermal status, free storage, Wi-Fi signal, uptime, model, Android version, and XR capabilities reported by Android. Feature declarations do not guarantee runtime access. **Copy Diagnostics** copies this summary locally. **Quick Settings** opens common system controls.
 

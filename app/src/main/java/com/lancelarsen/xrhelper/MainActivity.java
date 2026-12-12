@@ -48,12 +48,14 @@ public class MainActivity extends Activity {
         if(bounds.width()>0)logo.setImageBitmap(Bitmap.createBitmap(source,bounds.left,bounds.top,bounds.width(),bounds.height()));
         board.icon("android",R.drawable.word_android);
         board.button("quick","Quick Settings",false,R.drawable.ic_gear,v->quickSettings());
+        board.debuggingTarget("usbTarget",v->usbSettings());
+        board.debuggingTarget("wifiTarget",v->wireless());
         board.text("usbTitle","USB Debugging",25,DashboardLayout.WHITE,true);
         board.text("usbState","",26,DashboardLayout.CYAN,true);
         usb=board.text("usb","Checking",32,DashboardLayout.WHITE,true);
-        usb.setOnClickListener(v->developerOptions());
         board.button("pair","Pair & Connect",true,R.drawable.ic_link,v->{if(showDeveloperSetup) enableDeveloper(); else pair();}).setBackground(DashboardLayout.panel(0xfff8edff,0xffbb98ff,80));
-        board.text("credit","Created by Lance Larsen",26,DashboardLayout.WHITE,false).setOnClickListener(v->link("https://lancelarsen.com"));
+        board.text("by","Created by",24,DashboardLayout.WHITE,false).setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+        board.text("credit","Lance Larsen",24,DashboardLayout.CYAN,false).setOnClickListener(v->link("https://lancelarsen.com"));
         board.text("bar","|",24,DashboardLayout.WHITE,false);
         board.text("repo","GitHub Repo",24,DashboardLayout.CYAN,false).setOnClickListener(v->link("https://github.com/lancelarsen/AndroidXRHelper"));
         clock=board.text("clock","",26,DashboardLayout.WHITE,false);clock.setGravity(Gravity.CENTER_VERTICAL|Gravity.END);
@@ -62,8 +64,6 @@ public class MainActivity extends Activity {
         stateText=board.text("state","Checking",26,DashboardLayout.CYAN,true);
         stateText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         ipText=board.text("ip","Checking",36,DashboardLayout.WHITE,true);ipText.setMaxLines(2);
-        stateText.setOnClickListener(v->wireless());
-        ipText.setOnClickListener(v->wireless());
         copyButton=board.button("copy","",false,R.drawable.ic_copy,v->copyIp());
         board.button("mine","My Apps",true,R.drawable.ic_apps,v->setFilter(true));
         copyButton.setContentDescription("Copy IP and Port");
@@ -78,9 +78,12 @@ public class MainActivity extends Activity {
         battery=board.text("battery","--",40,DashboardLayout.WHITE,true);charging=board.text("charging","Unknown",24,DashboardLayout.CYAN,false);
         board.icon("thermalIcon",R.drawable.ic_thermal);board.text("thermalLabel","Thermal",25,DashboardLayout.WHITE,true);
         thermal=board.text("thermal","Unknown",36,DashboardLayout.CYAN,true);
-        temperature=board.text("temperature","—",24,DashboardLayout.WHITE,true);
-        temperature.setMaxLines(1);
-        temperature.setGravity(Gravity.CENTER);
+        for(String key:new String[]{"thermal","storage","memory"}) {
+            TextView detail=board.text(key+"Detail","—",23,DashboardLayout.WHITE,true);
+            detail.setMaxLines(1);
+            detail.setGravity(Gravity.CENTER);
+        }
+        temperature=(TextView)board.views.get("thermalDetail");
         board.icon("storageIcon",R.drawable.ic_storage);board.text("storageLabel","Storage",25,DashboardLayout.WHITE,true);
         storage=board.text("storage","Unknown",35,DashboardLayout.WHITE,true);
         myApps=getSharedPreferences("view",MODE_PRIVATE).getBoolean("myApps",true);setFilter(myApps);
@@ -206,7 +209,8 @@ public class MainActivity extends Activity {
         Intent status=registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         ActivityManager.MemoryInfo ram=new ActivityManager.MemoryInfo();
         getSystemService(ActivityManager.class).getMemoryInfo(ram);
-        board.gauge("memory",ram.availMem,ram.totalMem);
+        board.gauge("memory",ram.availMem,ram.totalMem,ram.lowMemory?GaugeScale.RED:0xffbd93ff);
+        setTotal("memory",ram.totalMem);
         memory.setText(String.format(Locale.getDefault(),"%.1f GB",ram.availMem/1e9));
         String debug="Unknown";
         try {
@@ -227,37 +231,55 @@ public class MainActivity extends Activity {
         renderConnectionAction(DebugState.offerSetup(developerState,state,
                 debug.equals("On") || (cable!=null && cable.getBooleanExtra("adb",false)), !endpoint.isEmpty()));
         TextView usbState=(TextView)board.views.get("usbState");
-        usbState.setText(debug);
+        if(cable!=null && cable.getBooleanExtra("adb",false)) debug="On";
+        usbState.setText(debug.equals("Off")?"Off · Enable":debug);
         board.badge(usbState,debug.equals("On"));
         usb.setText(data);
-        usb.setContentDescription("USB debugging "+debug+", "+data+". Open developer options.");
+        board.views.get("usbTarget").setContentDescription("USB debugging "+debug+", "+data+". Open USB debugging settings.");
         int level=status==null?-1:status.getIntExtra(BatteryManager.EXTRA_LEVEL,-1);
         int max=status==null?-1:status.getIntExtra(BatteryManager.EXTRA_SCALE,-1);
-        board.gauge("battery",level,max);
+        board.gauge("battery",level,max,GaugeScale.remainingColor(level,max));
         battery.setText(level>=0&&max>0?Math.round(level*100f/max)+"%":"Unknown");
         int chargingState=status==null?-1:status.getIntExtra(BatteryManager.EXTRA_STATUS,-1);
         renderCharging(chargingState);
         temperature.setText(batteryTemperature(status));
         temperature.setContentDescription("Battery temperature "+temperature.getText());
-        try{int thermalState=getSystemService(PowerManager.class).getCurrentThermalStatus();String[] names={"Normal","Light","Moderate","Severe","Critical","Emergency","Shutdown"};
-            board.gauge("thermal",names.length-1-thermalState,names.length-1);
-            thermal.setText(thermalState>=0&&thermalState<names.length?names[thermalState]:"Unknown");thermal.setTextColor(thermalState>=3?0xffffbf7b:DashboardLayout.CYAN);
-        }catch(SecurityException e){board.gauge("thermal",0,0);thermal.setText("Unknown");}
+        int severity=-1;
+        try { severity=getSystemService(PowerManager.class).getCurrentThermalStatus(); }
+        catch(SecurityException ignored) {}
+        int tenths=status==null?Integer.MIN_VALUE:status.getIntExtra(BatteryManager.EXTRA_TEMPERATURE,Integer.MIN_VALUE);
+        renderThermal(tenths,severity);
         ((TextView)board.views.get("storageLabel")).setText(board.narrow?"Free Space":"Free Storage");
         try{StatFs disk=new StatFs(Environment.getDataDirectory().getPath());
             long available=disk.getAvailableBytes();
-            board.gauge("storage",available,disk.getTotalBytes());
+            board.gauge("storage",available,disk.getTotalBytes(),GaugeScale.remainingColor(available,disk.getTotalBytes()));
+            setTotal("storage",disk.getTotalBytes());
             storage.setText(String.format(Locale.getDefault(),"%.0f GB",available/1_000_000_000d));}
-        catch(IllegalArgumentException e){board.gauge("storage",0,0);storage.setText("Unknown");}
+        catch(IllegalArgumentException e){board.gauge("storage",0,0,GaugeScale.UNKNOWN);setTotal("storage",0);storage.setText("Unknown");}
     }
     private String endpoint="";
     private DebugState wirelessState;
-    void renderDebugState(DebugState state){wirelessState=state;stateText.setText(state==DebugState.ON?"On":state==DebugState.OFF?"Off":"Unknown");board.badge(stateText,state==DebugState.ON);}
+    void renderDebugState(DebugState state) {
+        wirelessState=state;
+        stateText.setText(state==DebugState.ON?"On":state==DebugState.OFF?"Off · Enable":"Unknown");
+        board.badge(stateText,state==DebugState.ON);
+        board.views.get("wifiTarget").setContentDescription("Wireless debugging "+stateText.getText()+". Open wireless debugging settings.");
+    }
+
+    private void usbSettings() {
+        if (showDeveloperSetup) { developerOptions(); return; }
+        Intent intent=new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+                .putExtra(":settings:fragment_args_key","enable_adb");
+        if (tryOpen(intent)) Toast.makeText(this,"Select USB debugging in Developer options.",Toast.LENGTH_LONG).show();
+        else developerGuide(false);
+    }
+
     private void link(String url) {
         if(!tryOpen(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(url))))
             Toast.makeText(this,"No browser available.",Toast.LENGTH_SHORT).show();
     }
     private void wireless() {
+        if(showDeveloperSetup) { developerOptions(); return; }
         if(wirelessState!=DebugState.OFF || checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS)!=android.content.pm.PackageManager.PERMISSION_GRANTED) {
             openDebugging();
             return;
@@ -305,18 +327,48 @@ public class MainActivity extends Activity {
             .present();
     }
 
-    private void pair() {
-        String address=endpoint;
-        String command=address.isEmpty()?"adb connect IP:PORT":"adb connect "+address;
-        new DashboardDialog(this,"Pair & Connect")
-            .message("Use the same trusted Wi-Fi on both devices.\n\nFirst time? Open Wireless debugging and choose Pair device with pairing code. On your computer, run adb pair IP:PAIRING_PORT using the address in that dialog. Enter the code when prompted.\n\nAlready paired? Use the connection port on the main Wireless debugging screen.\n\n"+command+
-                "\n\nRun adb devices -l on your computer to verify the connection.")
-            .action("Open Settings",()->openDebugging())
-            .action(address.isEmpty()?"Refresh":"Copy Command",()->{
-                if(address.isEmpty()){stopDiscovery();refresh();}
-                else getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("ADB",command));
-            }).present();
+    DashboardDialog pair() {
+        DashboardDialog dialog=new DashboardDialog(this,"Pair & Connect")
+            .message("Connect the headset and computer to the same trusted Wi-Fi network.");
+        if (wirelessState!=DebugState.ON) {
+            dialog.message("On the headset, open Developer options and turn on Wireless debugging. Approve this network if asked.");
+        }
+        return dialog.action("Open Wireless Debugging",this::openDebugging)
+            .action("Pair a New Computer",this::pairComputer)
+            .action("Connect a Paired Computer",this::connectComputer)
+            .present();
     }
+
+    DashboardDialog pairComputer() {
+        return new DashboardDialog(this,"Pair a New Computer")
+            .message("1. On the headset, open Wireless debugging and select Pair device with pairing code. Keep that screen open.")
+            .message("2. In a terminal on your computer, replace IP and PAIRING_PORT with the address and port beside the code.")
+            .command("adb pair IP:PAIRING_PORT")
+            .message("3. Enter the six-digit code when prompted. After pairing, return here and choose Connect.")
+            .action("Open Wireless Debugging",this::openDebugging)
+            .action("Connect",this::connectComputer).present();
+    }
+
+    DashboardDialog connectComputer() {
+        String command=endpoint.isEmpty()?"adb connect IP:PORT":"adb connect "+endpoint;
+        DashboardDialog dialog=new DashboardDialog(this,"Connect a Paired Computer")
+            .message("1. Run this on your computer. Use the IP and port from the main Wireless debugging screen, not the temporary pairing port.")
+            .command(command)
+            .message("2. Run this command. Look for your headset with the status “device”.")
+            .command("adb devices -l");
+        if (endpoint.isEmpty()) {
+            dialog.message("Replace IP:PORT with the current address, or refresh to look it up again.")
+                .action("Refresh",()->{stopDiscovery();refresh();handler.postDelayed(()->{
+                    if(hasWindowFocus() && !isFinishing() && !isDestroyed()) { refresh(); connectComputer(); }
+                },1500);});
+        } else {
+            dialog.action("Copy Command on Headset",()->getSystemService(ClipboardManager.class)
+                    .setPrimaryClip(ClipData.newPlainText("ADB",command)));
+        }
+        return dialog.action("Open Wireless Debugging",this::openDebugging)
+            .action("Pair a New Computer",this::pairComputer).present();
+    }
+
     DashboardDialog quickSettings() {
         return new DashboardDialog(this,"Quick Settings")
             .action("Wireless Debugging",this::wireless)
@@ -345,6 +397,22 @@ public class MainActivity extends Activity {
         if (offerShortcut) guide.action("Open Developer Options",this::openDeveloperShortcut);
         return guide.action("Open About Device",this::openBuildNumber)
             .present();
+    }
+
+    void setTotal(String key,long bytes) {
+        TextView detail=(TextView)board.views.get(key+"Detail");
+        String value=bytes<=0?"—":String.format(Locale.getDefault(),key.equals("memory")?"%.1f GB":"%.0f GB",bytes/1e9);
+        detail.setText(bytes>0?"of "+value:value);
+        detail.setContentDescription((key.equals("memory")?"Total RAM ":"Total storage ")+value);
+    }
+
+    void renderThermal(int tenths,int severity) {
+        String[] names={"Normal","Light","Moderate","Severe","Critical","Emergency","Shutdown"};
+        int color=GaugeScale.thermalColor(severity);
+        // 0–60 °C is a visual range, not a device-specific warning threshold.
+        board.gauge("thermal",tenths,600,color);
+        thermal.setText(severity>=0 && severity<names.length?names[severity]:"Unknown");
+        thermal.setTextColor(color);
     }
 
     void renderCharging(int status) {
@@ -387,8 +455,8 @@ public class MainActivity extends Activity {
         Collections.sort(features);
         String body=Build.MANUFACTURER+" "+Build.MODEL+"\nAndroid "+Build.VERSION.RELEASE+" · API "+Build.VERSION.SDK_INT+
             "\nUptime   "+minutes/60+"h "+minutes%60+"m\nBattery   "+battery.getText()+" · "+charging.getText()+
-            "\nBattery Temperature   "+temp+"\nThermal   "+thermal.getText()+"\nFree Storage   "+storage.getText()+
-            "\nAvailable Memory   "+memory.getText()+"\nWi-Fi Signal   "+signal+"\n\nXR Capabilities\n"+
+            "\nBattery Temperature   "+temp+"\nThermal   "+thermal.getText()+"\nFree Storage   " +storage.getText()+" "+((TextView)board.views.get("storageDetail")).getText()+
+            "\nAvailable Memory   "+memory.getText()+" "+((TextView)board.views.get("memoryDetail")).getText()+"\nWi-Fi Signal   "+signal+"\n\nXR Capabilities\n"+
             (features.isEmpty()?"No XR features reported":String.join("\n",features))+
             "\n\nAndroid reports these features. App permissions and runtime support can vary.";
         new DashboardDialog(this,"Device Info").message(body)

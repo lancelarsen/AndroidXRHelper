@@ -67,7 +67,7 @@ final class DashboardLayout extends ViewGroup {
     }
     private static final class Gauge extends View {
         final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
-        final int accent;
+        int accent;
         float fraction;
         Gauge(Context context,int accent) {
             super(context);
@@ -81,17 +81,26 @@ final class DashboardLayout extends ViewGroup {
             paint.setShader(null);
             paint.setColor(0x555ea6dc);
             canvas.drawArc(edge,edge,end,end,150,240,false,paint);
-            paint.setAlpha(255);
-            paint.setShader(new LinearGradient(getWidth(),0,getWidth()/2f,getHeight()/2f,Color.WHITE,accent,Shader.TileMode.CLAMP));
-
+            paint.setColor(accent);
             canvas.drawArc(edge,edge,end,end,150,240*fraction,false,paint);
         }
     }
-    void gauge(String key,long amount,long total) {
+    void gauge(String key,long amount,long total,int color) {
         Gauge gauge=(Gauge)views.get(key+"Gauge");
-        gauge.fraction=total>0 ? Math.max(0,Math.min(1,(float)amount/total)) : 0;
+        gauge.fraction=GaugeScale.fraction(amount,total);
+        gauge.accent=color;
+        ((ImageView)views.get(key+"Icon")).setColorFilter(color);
         gauge.invalidate();
     }
+
+    void debuggingTarget(String key, OnClickListener action) {
+        View target=add(key,new View(getContext()));
+        target.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x338affff),
+                null,panel(Color.WHITE,Color.WHITE,40)));
+        target.setFocusable(true);
+        target.setOnClickListener(action);
+    }
+
     static Drawable panel(int top,int bottom,float radius) {
         return new Drawable() {
             final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -118,6 +127,7 @@ final class DashboardLayout extends ViewGroup {
         return new RippleDrawable(android.content.res.ColorStateList.valueOf(0x558affff),shape,null);
     }
     void badge(TextView label,boolean on) {
+        label.setMaxLines(1);
         label.setGravity(Gravity.CENTER);
         label.setTextColor(0xff090827);
         label.setBackground(panel(on?0xff99ffef:0xffffe0b0,on?CYAN:0xffffbf7b,32));
@@ -143,24 +153,30 @@ final class DashboardLayout extends ViewGroup {
         scale=Math.min(usableW/(designW-2*trimX),usableH/(minHeight-trimTop-trimBottom));
         float h=usableH/scale+trimTop+trimBottom;
         boxes.clear();
+        boolean usbOn="On".contentEquals(((TextView)views.get("usbState")).getText());
+        boolean wifiOn="On".contentEquals(((TextView)views.get("state")).getText());
         if (!narrow) {
-            place("android",105,65,267,49); place("logo",378,68,326,50);
-            place("clock",730,63,432,62); place("line0",1189,81,2,28);
-            place("quick",1217,63,292,61);
+            place("android",105,74,267,49); place("logo",378,77,326,50);
+            place("clock",730,72,432,62); place("line0",1189,90,2,28);
+            place("quick",1217,63,292,79);
             place("connections",78,151,1431,115);
-            place("network",133,166,78,78); place("usbTitle",225,163,175,40);
-            place("usbState",408,167,60,32); place("usb",225,195,303,50);
+            place("usbTarget",84,154,441,108);
+            place("wifiTarget",534,154,534,108);
+            place("network",111,166,78,78); place("usbTitle",200,163,175,40);
+            place("usbState",385,166,usbOn?60:132,35); place("usb",200,195,315,50);
             place("line1",529,173,2,68); place("line2",1070,173,2,68);
             place("wifi",569,166,78,78); place("debugTitle",667,162,217,40);
-            place("state",892,167,58,32); place("ip",667,195,287,50);
+            place("state",892,166,wifiOn?58:128,35); place("ip",667,195,287,50);
             place("copy",959,195,57,51); place("pair",1121,171,353,72);
             place("apps",73,374,1440,h-652);
         } else {
             place("android",45,45,183,36);place("logo",240,45,241,36);place("clock",495,24,250,80);
             place("connections",32,120,736,244);
-            place("network",55,146,60,60);place("usbTitle",130,132,192,40);place("usbState",332,136,80,32);
-            place("usb",130,172,350,52);place("quick",450,144,298,72);
-            place("wifi",55,256,60,60);place("debugTitle",130,240,220,40);place("state",355,244,80,32);
+            place("usbTarget",36,124,410,106);
+            place("wifiTarget",36,232,470,128);
+            place("network",55,146,60,60);place("usbTitle",130,132,192,40);place("usbState",325,136,usbOn?75:116,34);
+            place("usb",130,172,350,52);place("quick",450,137,298,86);
+            place("wifi",55,256,60,60);place("debugTitle",130,240,220,40);place("state",355,244,wifiOn?75:135,34);
             place("ip",130,280,304,52);place("copy",445,277,56,56);place("pair",513,254,235,72);
             place("apps",40,470,720,h-748);
         }
@@ -179,20 +195,24 @@ final class DashboardLayout extends ViewGroup {
                 place("line"+(i+3),gaugeX+138,y+34,2,79);
                 place(key+"Gauge",gaugeX,y+23,128,128);
                 place(key+"Icon",gaugeX+34,y+55,60,60);
-                if(i==1) place("temperature",gaugeX,y+120,128,32);
+                if(i>0) place(key+"Detail",gaugeX,y+120,128,32);
             }
             float left=x+(narrow?15:178), labelWidth=narrow?144:162;
             place(key+"Label",left,y+22,labelWidth,38);
-            place(key,left,y+(i==0 || (narrow && i==1)?55:62),labelWidth,50);
-            if(narrow && i==1) place("temperature",left,y+98,labelWidth,38);
+            place(key,left,y+(i==0 || narrow?55:62),labelWidth,50);
+            if(narrow && i>0) place(key+"Detail",left,y+98,labelWidth,38);
             if(i==0) place("charging",left,y+98,labelWidth,38);
         }
-        place("credit",center-245,h-102,297,52);place("bar",center+68,h-102,12,52);place("repo",center+96,h-102,155,52);
+        place("by",center-240,h-102,125,52);place("credit",center-109,h-102,167,52);place("bar",center+68,h-102,12,52);place("repo",center+96,h-102,155,52);
         for(float[] box:boxes.values()) box[1]-=trimTop;
         float fontScale = Math.min(getResources().getConfiguration().fontScale,1.3f);
         for (var e:sizes.entrySet()) {
             TextView t=e.getKey(); t.setTextSize(TypedValue.COMPLEX_UNIT_PX,e.getValue()*scale*fontScale);
             t.setAutoSizeTextTypeUniformWithConfiguration(Math.max(10,Math.round(18*scale)),Math.max(11,Math.round(e.getValue()*scale*fontScale)),1,TypedValue.COMPLEX_UNIT_PX);
+            if(t==views.get("usbState") || t==views.get("state")) {
+                int inset=Math.round(8*scale);
+                t.setPadding(inset,0,inset,0);
+            }
             if(t.getTag() instanceof Integer) {
                 Drawable d=getContext().getDrawable((Integer)t.getTag()).mutate(); d.setTint(t.getCurrentTextColor());
                 int s=Math.round((t==views.get("copy")?34:41)*scale);d.setBounds(0,0,s,s);t.setCompoundDrawables(d,null,null,null);

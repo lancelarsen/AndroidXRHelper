@@ -86,6 +86,16 @@ final class DashboardDialog extends Dialog {
         return this;
     }
 
+    DashboardDialog command(String value) {
+        TextView command=text(value,16);
+        command.setTypeface(android.graphics.Typeface.MONOSPACE);
+        command.setTextColor(DashboardLayout.CYAN);
+        command.setTextIsSelectable(true);
+        command.setPadding(dp(8),dp(8),dp(8),dp(8));
+        content.addView(command);
+        return this;
+    }
+
     DashboardDialog action(String label, Runnable callback) {
         Button button = new Button(getContext());
         button.setAllCaps(false);

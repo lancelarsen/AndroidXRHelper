@@ -24,6 +24,8 @@ public class SmokeTest extends Instrumentation {
                     app.refresh();
                     result.putString("development",android.provider.Settings.Global.getString(
                             app.getContentResolver(),android.provider.Settings.Global.DEVELOPMENT_SETTINGS_ENABLED));
+                    for(String key:new String[]{"memoryDetail","storageDetail","memory","storage","thermal","usbState"})
+                        result.putString(key,((TextView)app.board.views.get(key)).getText().toString());
                     result.putString("batteryIcon",app.board.views.get("batteryIcon").isActivated()?"bolt":"plain");
                     result.putString("charging",app.charging.getText().toString());
                     result.putString("temperature",app.temperature.getText().toString());
@@ -48,7 +50,7 @@ public class SmokeTest extends Instrumentation {
                 require(app.addresses.length()>0,"No Wi-Fi IP on connected test device");
                 require(!app.clock.getText().toString().isEmpty(),"Clock missing");
                 require(!app.battery.getText().toString().equals("--"),"Battery not refreshed");
-                app.renderDebugState(DebugState.OFF);require(app.stateText.getText().toString().equals("Off"),"Off state");
+                app.renderDebugState(DebugState.OFF);require(app.stateText.getText().toString().equals("Off · Enable"),"Off state");
                 app.renderDebugState(DebugState.UNKNOWN);require(app.stateText.getText().toString().equals("Unknown"),"Unknown state");app.refresh();
                 app.setFilter(true);int myCount=app.board.grid.getChildCount();
                 require(myCount>=1,"No project icons");
