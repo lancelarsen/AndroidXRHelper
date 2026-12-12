@@ -17,7 +17,7 @@ import java.util.concurrent.*;
 
 public class MainActivity extends Activity {
     DashboardLayout board;
-    TextView stateText, ipText, copyButton, clock, battery, charging, thermal, storage, memory, usb, open, all;
+    TextView stateText, ipText, copyButton, clock, battery, charging, thermal, storage, memory, usb, all;
     String addresses = "";
     private AdbDiscovery discovery;
     boolean myApps = true;
@@ -44,37 +44,38 @@ public class MainActivity extends Activity {
         Rect bounds=alphaBounds(source);
         if(bounds.width()>0)logo.setImageBitmap(Bitmap.createBitmap(source,bounds.left,bounds.top,bounds.width(),bounds.height()));
         board.icon("android",R.drawable.word_android);
-        board.button("quick","Quick Settings",false,0,v->quickSettings());
-        board.text("usbTitle","USB Debugging",26,DashboardLayout.MUTED,true);
+        board.button("quick","Quick Settings",false,R.drawable.ic_gear,v->quickSettings());
+        board.text("usbTitle","USB Debugging",25,DashboardLayout.WHITE,true);
         board.text("usbState","",26,DashboardLayout.CYAN,true);
         usb=board.text("usb","Checking",32,DashboardLayout.WHITE,true);
         usb.setOnClickListener(v->openSettings(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)));
-        board.button("pair","Pair & Connect",true,0,v->pair()).setBackground(DashboardLayout.panel(0xfff8edff,0xffbb98ff,80));
-        board.text("credit","Created by Lance Larsen",24,DashboardLayout.CYAN,false).setOnClickListener(v->link("https://lancelarsen.com"));
+        board.button("pair","Pair & Connect",true,R.drawable.ic_link,v->pair()).setBackground(DashboardLayout.panel(0xfff8edff,0xffbb98ff,80));
+        board.text("credit","Created by Lance Larsen",26,DashboardLayout.WHITE,false).setOnClickListener(v->link("https://lancelarsen.com"));
         board.text("bar","|",24,DashboardLayout.WHITE,false);
         board.text("repo","GitHub Repo",24,DashboardLayout.CYAN,false).setOnClickListener(v->link("https://github.com/lancelarsen/AndroidXRHelper"));
-        clock=board.text("clock","",29,DashboardLayout.WHITE,false);clock.setGravity(Gravity.CENTER_VERTICAL|Gravity.END);
+        clock=board.text("clock","",26,DashboardLayout.WHITE,false);clock.setGravity(Gravity.CENTER_VERTICAL|Gravity.END);
         board.icon("wifi",R.drawable.ic_wifi);board.icon("network",R.drawable.ic_network);
-        board.text("debugTitle","Wireless Debugging",26,DashboardLayout.MUTED,true);
+        board.text("debugTitle","Wireless Debugging",25,DashboardLayout.WHITE,true);
         stateText=board.text("state","Checking",26,DashboardLayout.CYAN,true);
         stateText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         ipText=board.text("ip","Checking",36,DashboardLayout.WHITE,true);ipText.setMaxLines(2);
-        open=board.button("open","Settings",false,0,v->wireless());
-        copyButton=board.button("copy","Copy IP",false,R.drawable.ic_copy,v->copyIp());
+        stateText.setOnClickListener(v->wireless());
+        ipText.setOnClickListener(v->wireless());
+        copyButton=board.button("copy","",false,R.drawable.ic_copy,v->copyIp());
         board.button("mine","My Apps",true,R.drawable.ic_apps,v->setFilter(true));
-        board.button("info","Device Info",false,0,v->deviceInfo());
-        all=board.button("all","All Apps",false,0,v->setFilter(false));
+        copyButton.setContentDescription("Copy IP and Port");
+        all=board.button("all","All Apps",false,R.drawable.ic_layers,v->setFilter(false));
         View health=new View(this);health.setContentDescription("Device Info");board.add("healthPanel",health);
         // Panel must be below its labels; later children draw over it.
         board.icon("memoryIcon",R.drawable.ic_memory);
-        board.text("memoryLabel","Available RAM",26,DashboardLayout.MUTED,true);
+        board.text("memoryLabel","Available RAM",25,DashboardLayout.WHITE,true);
         memory=board.text("memory","Unknown",35,DashboardLayout.WHITE,true);
         health.setOnClickListener(v->deviceInfo());
-        board.icon("batteryIcon",R.drawable.ic_battery);board.text("batteryLabel","Battery",26,DashboardLayout.MUTED,true);
+        board.icon("batteryIcon",R.drawable.ic_battery);board.text("batteryLabel","Battery",25,DashboardLayout.WHITE,true);
         battery=board.text("battery","--",40,DashboardLayout.WHITE,true);charging=board.text("charging","Unknown",24,DashboardLayout.CYAN,false);
-        board.icon("thermalIcon",R.drawable.ic_thermal);board.text("thermalLabel","Thermal",26,DashboardLayout.MUTED,true);
+        board.icon("thermalIcon",R.drawable.ic_thermal);board.text("thermalLabel","Thermal",25,DashboardLayout.WHITE,true);
         thermal=board.text("thermal","Unknown",36,DashboardLayout.CYAN,true);
-        board.icon("storageIcon",R.drawable.ic_storage);board.text("storageLabel","Storage",26,DashboardLayout.MUTED,true);
+        board.icon("storageIcon",R.drawable.ic_storage);board.text("storageLabel","Storage",25,DashboardLayout.WHITE,true);
         storage=board.text("storage","Unknown",35,DashboardLayout.WHITE,true);
         myApps=getSharedPreferences("view",MODE_PRIVATE).getBoolean("myApps",true);setFilter(myApps);
     }
@@ -185,7 +186,7 @@ public class MainActivity extends Activity {
         }
         endpoint = discovery == null ? "" : discovery.endpoint(display);
         addresses = endpoint.isEmpty() ? String.join("\n", display) : endpoint;
-        copyButton.setText(endpoint.isEmpty() ? "Copy IP" : "Copy");
+
         ipText.setMaxLines(!endpoint.isEmpty() && !endpoint.startsWith("[") ? 1 : 2);
         ipText.setText(!addresses.isEmpty() ? addresses : unavailable ? "Unavailable" : wifi ? "Waiting for IP" : "Not Connected");
         copyButton.setEnabled(!addresses.isEmpty());
@@ -195,7 +196,7 @@ public class MainActivity extends Activity {
         Date now=new Date();
         String date=new SimpleDateFormat("MMM d, yyyy",Locale.getDefault()).format(now);
         String time=android.text.format.DateFormat.getTimeFormat(this).format(now);
-        clock.setText(date+(board.narrow?"\n":"   |   ")+time);
+        clock.setText(date+(board.narrow?"\n":"    ")+time);
         Intent status=registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         ActivityManager.MemoryInfo ram=new ActivityManager.MemoryInfo();
         getSystemService(ActivityManager.class).getMemoryInfo(ram);
@@ -213,7 +214,7 @@ public class MainActivity extends Activity {
                 cable.getBooleanExtra("adb",false)?"ADB Configured":"Data Connected";
         TextView usbState=(TextView)board.views.get("usbState");
         usbState.setText(debug);
-        usbState.setTextColor(debug.equals("On")?DashboardLayout.CYAN:0xffffbf7b);
+        board.badge(usbState,debug.equals("On"));
         usb.setText(data);
         usb.setContentDescription("USB debugging "+debug+", "+data+". Open developer options.");
         int level=status==null?-1:status.getIntExtra(BatteryManager.EXTRA_LEVEL,-1);
@@ -235,7 +236,7 @@ public class MainActivity extends Activity {
     }
     private String endpoint="";
     private DebugState wirelessState;
-    void renderDebugState(DebugState state){wirelessState=state;open.setText(state==DebugState.OFF?"Enable":"Settings");stateText.setText(state==DebugState.ON?"On":state==DebugState.OFF?"Off":"Unknown");stateText.setTextColor(state==DebugState.ON?DashboardLayout.CYAN:0xffffbf7b);}
+    void renderDebugState(DebugState state){wirelessState=state;stateText.setText(state==DebugState.ON?"On":state==DebugState.OFF?"Off":"Unknown");board.badge(stateText,state==DebugState.ON);}
     private void link(String url) {
         if(!tryOpen(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(url))))
             Toast.makeText(this,"No browser available.",Toast.LENGTH_SHORT).show();
