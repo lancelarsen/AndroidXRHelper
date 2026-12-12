@@ -145,7 +145,7 @@ public class MainActivity extends Activity {
             .action("Launch",()->launch(app))
             .action(app.mine()?"Remove from My Apps":"Add to My Apps",()->{
                 getSharedPreferences("projects",MODE_PRIVATE).edit().putBoolean(app.packageName(),!app.mine()).apply();loadApps();})
-            .action("Close",null).present();
+            .present();
     }
     private void stopDiscovery() {
         if (discovery != null) discovery.stop();
@@ -269,7 +269,7 @@ public class MainActivity extends Activity {
                     }
                 } catch(SecurityException ignored){}
                 openDebugging();
-            }).action("Cancel",null).present();
+            }).present();
     }
     void renderConnectionAction(boolean setup) {
         TextView action=(TextView)board.views.get("pair");
@@ -297,7 +297,7 @@ public class MainActivity extends Activity {
             .action("Open About Device",this::openBuildNumber)
             .action("Open Developer Options",this::openDeveloperShortcut)
             .action("Pair & Connect",this::pair)
-            .action("Close",null).present();
+            .present();
     }
 
     private void pair() {
@@ -310,7 +310,7 @@ public class MainActivity extends Activity {
             .action(address.isEmpty()?"Refresh":"Copy Command",()->{
                 if(address.isEmpty()){stopDiscovery();refresh();}
                 else getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("ADB",command));
-            }).action("Close",null).present();
+            }).present();
     }
     DashboardDialog quickSettings() {
         return new DashboardDialog(this,"Quick Settings")
@@ -321,7 +321,7 @@ public class MainActivity extends Activity {
             .action("Applications",()->openSettings(new Intent(Settings.ACTION_APPLICATION_SETTINGS)))
             .action("XR Capabilities",this::deviceInfo)
             .action("System Settings",()->openSettings(new Intent(Settings.ACTION_SETTINGS)))
-            .action("Close",null).present();
+            .present();
     }
 
     void developerOptions() {
@@ -339,7 +339,7 @@ public class MainActivity extends Activity {
             .message("If you see the Developer options switch, turn it on. If the menu is hidden, open About device and tap Build number seven times. Enter your PIN if prompted.\n\nThen open Settings > System > Developer options and turn on USB or wireless debugging.");
         if (offerShortcut) guide.action("Open Developer Options",this::openDeveloperShortcut);
         return guide.action("Open About Device",this::openBuildNumber)
-            .action("Close",null).present();
+            .present();
     }
 
     private void deviceInfo() {
@@ -373,7 +373,7 @@ public class MainActivity extends Activity {
             "\n\nAndroid reports these features. App permissions and runtime support can vary.";
         new DashboardDialog(this,"Device Info").message(body)
             .action("Copy Diagnostics",()->getSystemService(ClipboardManager.class)
-                .setPrimaryClip(ClipData.newPlainText("Device Info",body))).action("Close",null).present();
+                .setPrimaryClip(ClipData.newPlainText("Device Info",body))).present();
     }
     void openDebugging() {
 

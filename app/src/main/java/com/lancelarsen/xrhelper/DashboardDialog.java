@@ -21,18 +21,37 @@ final class DashboardDialog extends Dialog {
         getWindow().setBackgroundDrawable(new ColorDrawable(Color.BLACK));
         setTitle(title);
         setCanceledOnTouchOutside(true);
+        LinearLayout layout = new LinearLayout(getContext());
+        layout.setOrientation(LinearLayout.VERTICAL);
+        FrameLayout header = new FrameLayout(getContext());
+        header.setPadding(dp(12), dp(12), dp(12), 0);
+        layout.addView(header, -1, -2);
+
         ScrollView scroll = new ScrollView(getContext());
         content = new LinearLayout(getContext());
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(20), dp(18), dp(20), dp(20));
+        content.setPadding(dp(20), dp(2), dp(20), dp(20));
         scroll.addView(content);
-        setContentView(scroll);
+        layout.addView(scroll, -1, -2);
         heading = text(title, 24);
         heading.setFontVariationSettings("'wght' 650");
         heading.setAccessibilityHeading(true);
         heading.setGravity(Gravity.CENTER);
-        heading.setPadding(0, 0, 0, dp(6));
-        content.addView(heading);
+        heading.setPadding(dp(52), 0, dp(52), 0);
+        heading.setMaxLines(2);
+        heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        heading.setAutoSizeTextTypeUniformWithConfiguration(16, 24, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        header.addView(heading, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL));
+
+        ImageButton close = new ImageButton(getContext());
+        close.setContentDescription("Close");
+        close.setImageResource(R.drawable.ic_close);
+        close.setBackgroundTintList(null);
+        close.setBackground(DashboardLayout.buttonBackground(false));
+        close.setPadding(dp(12), dp(12), dp(12), dp(12));
+        close.setOnClickListener(v -> cancel());
+        header.addView(close, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP | Gravity.RIGHT));
+        setContentView(layout);
     }
 
     private int dp(int value) {
@@ -81,7 +100,7 @@ final class DashboardDialog extends Dialog {
         button.setPadding(dp(16), dp(10), dp(16), dp(10));
         button.setOnClickListener(v -> {
             dismiss();
-            if (callback != null) callback.run();
+            callback.run();
         });
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.topMargin = dp(9);
