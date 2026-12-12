@@ -17,7 +17,7 @@ import java.util.concurrent.*;
 
 public class MainActivity extends Activity {
     DashboardLayout board;
-    TextView stateText, ipText, copyButton, clock, battery, charging, thermal, storage, memory, usb, all;
+    TextView stateText, ipText, copyButton, clock, battery, charging, thermal, temperature, storage, memory, usb, all;
     String addresses = "";
     private AdbDiscovery discovery;
     private boolean showDeveloperSetup;
@@ -78,6 +78,8 @@ public class MainActivity extends Activity {
         battery=board.text("battery","--",40,DashboardLayout.WHITE,true);charging=board.text("charging","Unknown",24,DashboardLayout.CYAN,false);
         board.icon("thermalIcon",R.drawable.ic_thermal);board.text("thermalLabel","Thermal",25,DashboardLayout.WHITE,true);
         thermal=board.text("thermal","Unknown",36,DashboardLayout.CYAN,true);
+        temperature=board.text("temperature","Battery —",23,DashboardLayout.WHITE,false);
+        temperature.setMaxLines(1);
         board.icon("storageIcon",R.drawable.ic_storage);board.text("storageLabel","Storage",25,DashboardLayout.WHITE,true);
         storage=board.text("storage","Unknown",35,DashboardLayout.WHITE,true);
         myApps=getSharedPreferences("view",MODE_PRIVATE).getBoolean("myApps",true);setFilter(myApps);
@@ -234,6 +236,7 @@ public class MainActivity extends Activity {
         battery.setText(level>=0&&max>0?Math.round(level*100f/max)+"%":"Unknown");
         int chargingState=status==null?-1:status.getIntExtra(BatteryManager.EXTRA_STATUS,-1);
         charging.setText(chargingState==BatteryManager.BATTERY_STATUS_CHARGING?"Charging":chargingState==BatteryManager.BATTERY_STATUS_FULL?"Full":chargingState==BatteryManager.BATTERY_STATUS_DISCHARGING?"On Battery":chargingState==BatteryManager.BATTERY_STATUS_NOT_CHARGING?"Not Charging":"Unknown");
+        temperature.setText("Battery "+batteryTemperature(status));
         try{int thermalState=getSystemService(PowerManager.class).getCurrentThermalStatus();String[] names={"Normal","Light","Moderate","Severe","Critical","Emergency","Shutdown"};
             board.gauge("thermal",names.length-1-thermalState,names.length-1);
             thermal.setText(thermalState>=0&&thermalState<names.length?names[thermalState]:"Unknown");thermal.setTextColor(thermalState>=3?0xffffbf7b:DashboardLayout.CYAN);
@@ -342,10 +345,14 @@ public class MainActivity extends Activity {
             .present();
     }
 
+    static String batteryTemperature(Intent status) {
+        if (status==null || !status.hasExtra(BatteryManager.EXTRA_TEMPERATURE)) return "—";
+        int tenths=status.getIntExtra(BatteryManager.EXTRA_TEMPERATURE,Integer.MIN_VALUE);
+        return tenths==Integer.MIN_VALUE ? "—" : String.format(Locale.getDefault(),"%.1f°C",tenths/10f);
+    }
+
     private void deviceInfo() {
-        Intent b=registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-        String temp=b!=null&&b.hasExtra(BatteryManager.EXTRA_TEMPERATURE)?
-                b.getIntExtra(BatteryManager.EXTRA_TEMPERATURE,0)/10f+" °C":"Unknown";
+        String temp=batteryTemperature(registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED)));
         String signal="Unknown";
         try {
             var wifi=getApplicationContext().getSystemService(android.net.wifi.WifiManager.class);

@@ -24,6 +24,7 @@ public class SmokeTest extends Instrumentation {
                     app.refresh();
                     result.putString("development",android.provider.Settings.Global.getString(
                             app.getContentResolver(),android.provider.Settings.Global.DEVELOPMENT_SETTINGS_ENABLED));
+                    result.putString("temperature",app.temperature.getText().toString());
                     result.putString("wireless",app.stateText.getText().toString());
                     result.putString("action",((TextView)app.board.views.get("pair")).getText().toString());
                 });
@@ -102,6 +103,7 @@ public class SmokeTest extends Instrumentation {
         if(name.equals("dashboard.png")||name.equals("compact.png")){
             app.ipText.setText("192.0.2.1:42133");
             app.renderDebugState(DebugState.ON);
+            app.temperature.setText("Battery 33.0°C");
             app.thermal.setText("Normal");app.thermal.setTextColor(DashboardLayout.CYAN);
             app.copyButton.setAlpha(1f);
             app.board.badge((TextView)app.board.views.get("usbState"),true);
