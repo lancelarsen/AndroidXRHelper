@@ -20,13 +20,12 @@ final class DashboardLayout extends ViewGroup {
     float scale;
     DashboardLayout(Context context) {
         super(context);
-        setBackgroundResource(R.drawable.dashboard_background);
-        add("frame",new View(context)).setBackground(panel(0x86314082,0xb7232859,82));
-        add("connections",new View(context)).setBackground(panel(0xde36447e,0xe525285b,46));
+        add("frame",new View(context)).setBackground(glass(0x55323a61,0x44343a56,82,true));
+        add("connections",new View(context)).setBackground(panel(0xe3293552,0xea131933,46));
         for(String key : new String[]{"battery","thermal","storage","memory"}) {
-            add(key+"Card",new View(context)).setBackground(panel(0xe536407a,0xf3222853,53));
+            add(key+"Card",new View(context)).setBackground(panel(0xe42d3e5c,0xed0c192d,53));
         }
-        add("tabs",new View(context)).setBackground(panel(0xcb4859a2,0xdf252757,40));
+        add("tabs",new View(context)).setBackground(panel(0xd038476b,0xe923263f,40));
         for(int i=0;i<7;i++) add("line"+i,new View(context)).setBackgroundColor(0x86cbdcff);
         add("batteryGauge",new Gauge(context,0xff29ffbe));
         add("thermalGauge",new Gauge(context,0xff29ceff));
@@ -45,6 +44,8 @@ final class DashboardLayout extends ViewGroup {
         t.setTypeface(getResources().getFont(R.font.outfit));
         t.setFontVariationSettings(bold ? "'wght' 650" : "'wght' 400");
         t.setGravity(Gravity.CENTER_VERTICAL); t.setIncludeFontPadding(false);
+        if(key.equals("clock") || key.equals("credit") || key.equals("repo") || key.equals("bar"))
+            t.setShadowLayer(6,0,1,Color.BLACK);
         sizes.put(t, size); add(key, t); return t;
     }
     ImageView icon(String key, int resource) {
@@ -91,6 +92,9 @@ final class DashboardLayout extends ViewGroup {
         gauge.invalidate();
     }
     static Drawable panel(int top,int bottom,float radius) {
+        return glass(top,bottom,radius,false);
+    }
+    private static Drawable glass(int top,int bottom,float radius,boolean frame) {
         return new Drawable() {
             final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
             @Override public void draw(Canvas canvas) {
@@ -99,20 +103,24 @@ final class DashboardLayout extends ViewGroup {
                 if(w==0 || h==0)return;
                 canvas.save();
                 canvas.translate(bounds.left,bounds.top);
-                float unit=Math.min(1.5f,h/(radius==82?924:radius==53?160:radius==46?115:65));
+                float unit=Math.min(1.5f,h/(frame?924:radius==53?160:radius==46?115:65));
                 float r=Math.min(h/2,radius*unit);
                 paint.setStyle(Paint.Style.FILL);
-                paint.setShader(new LinearGradient(0,0,0,h,top,bottom,Shader.TileMode.CLAMP));
+                // Leave the app viewport completely clear. Only the header and footer need shading.
+                paint.setShader(frame
+                        ? new LinearGradient(0,0,0,h,new int[]{top,top,0,0,bottom,bottom},
+                                new float[]{0,.08f,.16f,.90f,.95f,1},Shader.TileMode.CLAMP)
+                        : new LinearGradient(0,0,0,h,top,bottom,Shader.TileMode.CLAMP));
                 canvas.drawRoundRect(0,0,w,h,r,r,paint);
                 paint.setStyle(Paint.Style.STROKE);
-                paint.setShader(new LinearGradient(0,0,w,h,new int[]{0xff77ffff,0xffffffff,0xfff2baff,0xffc8efff,0xffd99aff},null,Shader.TileMode.CLAMP));
+                paint.setShader(new LinearGradient(0,0,w,h,new int[]{0xffa3faff,0xffffffff,0xfff2baff,0xffc8efff,0xffd99aff},null,Shader.TileMode.CLAMP));
                 for(int i=12;i>0;i--){
                     float d=i*unit;
                     paint.setStrokeWidth(d*2);
-                    paint.setAlpha(i==1?245:11);
+                    paint.setAlpha(frame ? (i==1?125:3) : (i==1?245:14));
                     canvas.drawRoundRect(d,d,w-d,h-d,r-d,r-d,paint);
                 }
-                if(radius==82 || radius==53 || radius==46) {
+                if(radius==53 || radius==46) {
                     paint.setShader(new LinearGradient(0,0,w,0,
                             new int[]{0xff70fffa,0x00a5cfff,0x00a9beff,0xffcb88ff},null,Shader.TileMode.CLAMP));
                     for(int i=1;i<=20;i++) {
@@ -131,7 +139,7 @@ final class DashboardLayout extends ViewGroup {
         };
     }
     static Drawable buttonBackground(boolean primary) {
-        Drawable shape=primary ? panel(0xff9effff,CYAN,80) : panel(0xcd424a91,0xe11e204c,80);
+        Drawable shape=primary ? panel(0xff9effff,CYAN,80) : panel(0xdf334361,0xee121b34,80);
         return new RippleDrawable(android.content.res.ColorStateList.valueOf(0x558affff),shape,null);
     }
     void badge(TextView label,boolean on) {
@@ -188,9 +196,9 @@ final class DashboardLayout extends ViewGroup {
             place(key+"Card",x,y,narrow?174:(i==1?343:354),160);
             if(!narrow) {
                 float gaugeX=x+(i==0?47:25);
+                place("line"+(i+3),gaugeX+138,y+34,2,79);
                 place(key+"Gauge",gaugeX,y+23,128,128);
                 place(key+"Icon",gaugeX+34,y+55,60,60);
-                place("line"+(i+3),gaugeX+138,y+34,2,79);
             }
             float left=x+(narrow?15:i==0?202:178), labelWidth=narrow?144:i==0?142:162;
             place(key+"Label",left,y+22,labelWidth,38);

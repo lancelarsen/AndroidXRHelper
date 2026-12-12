@@ -104,7 +104,12 @@ public class SmokeTest extends Instrumentation {
             view.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(height,View.MeasureSpec.EXACTLY));
             view.layout(0,0,width,height);
         }
+        Bitmap clear=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
+        view.views.get("frame").draw(new Canvas(clear));
+        require((clear.getPixel(width/2,height/2)>>>24)==0,"Glass center must be transparent");
+        clear.recycle();
         Bitmap image=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);view.draw(new Canvas(image));
+        require((image.getPixel(0,0)>>>24)==0,"Dashboard wallpaper obscures the XR environment");
         if(!app.myApps){
             view.scroll.scrollTo(0,view.scroll.getHeight()/2);
             require(view.scroll.getScrollY()>0,"Need overflowing apps for clipping regression");
