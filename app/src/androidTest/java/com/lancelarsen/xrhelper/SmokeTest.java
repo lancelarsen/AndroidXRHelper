@@ -74,6 +74,11 @@ public class SmokeTest extends Instrumentation {
         view.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(height,View.MeasureSpec.EXACTLY));
         view.layout(0,0,width,height);app.refresh();
         view.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(height,View.MeasureSpec.EXACTLY));view.layout(0,0,width,height);
+        for(String key:new String[]{"connections","quick","clock","batteryCard","memoryCard","credit","repo"}) {
+            View control=view.views.get(key);
+            require(control.getLeft()>=20 && control.getTop()>=20 && control.getRight()<=width-20
+                    && control.getBottom()<=height-20,"Missing dashboard padding at "+key);
+        }
         View health=view.views.get("healthPanel");require(health.getBottom()<=height&&health.getTop()>view.scroll.getBottom(),"Health dock overlaps app grid");
         require(view.views.get("wifi").getWidth()==view.views.get("network").getWidth()
                 &&view.views.get("wifi").getHeight()==view.views.get("network").getHeight(),"Icon dimensions");
