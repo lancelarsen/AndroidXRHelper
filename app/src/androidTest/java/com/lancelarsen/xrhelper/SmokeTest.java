@@ -12,12 +12,24 @@ import java.util.concurrent.atomic.AtomicReference;
 /** Real app UID instrumentation, including native-view captures at reference and narrow sizes. */
 public class SmokeTest extends Instrumentation {
     private MainActivity app;
+    private boolean developerCheck;
     private String expectedEndpoint;
-    @Override public void onCreate(Bundle args){super.onCreate(args);expectedEndpoint=args.getString("endpoint");start();}
+    @Override public void onCreate(Bundle args){super.onCreate(args);developerCheck=Boolean.parseBoolean(args.getString("developerCheck"));expectedEndpoint=args.getString("endpoint");start();}
     private void ui(Runnable action){AtomicReference<Throwable> error=new AtomicReference<>();runOnMainSync(()->{try{action.run();}catch(Throwable e){error.set(e);}});if(error.get()!=null)throw new AssertionError(error.get());}
     @Override public void onStart(){Bundle result=new Bundle();
         try{
             app=(MainActivity)startActivitySync(new Intent(getTargetContext(),MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK));
+            if (developerCheck) {
+                ui(()->{
+                    app.refresh();
+                    result.putString("development",android.provider.Settings.Global.getString(
+                            app.getContentResolver(),android.provider.Settings.Global.DEVELOPMENT_SETTINGS_ENABLED));
+                    result.putString("wireless",app.stateText.getText().toString());
+                    result.putString("action",((TextView)app.board.views.get("pair")).getText().toString());
+                });
+                finish(Activity.RESULT_OK,result);
+                return;
+            }
             for(int i=0;i<50;i++){AtomicReference<Boolean> loaded=new AtomicReference<>(false);ui(()->loaded.set(!app.apps.isEmpty()));if(loaded.get())break;Thread.sleep(100);}
             verifyFavoriteDialog();
             if (expectedEndpoint != null) {

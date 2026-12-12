@@ -20,6 +20,8 @@ public class MainActivity extends Activity {
     TextView stateText, ipText, copyButton, clock, battery, charging, thermal, storage, memory, usb, all;
     String addresses = "";
     private AdbDiscovery discovery;
+    private boolean showDeveloperSetup;
+    private DebugState developerState = DebugState.UNKNOWN;
     boolean myApps = true;
     boolean appsLoaded;
     List<AppCatalog.Entry> apps = List.of();
@@ -33,6 +35,7 @@ public class MainActivity extends Activity {
         createDashboard();
     }
     void createDashboard() {
+        showDeveloperSetup=false;
         board = new DashboardLayout(this);setContentView(board);
         board.setOnApplyWindowInsetsListener((view,insets)-> {
             var bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
@@ -49,7 +52,7 @@ public class MainActivity extends Activity {
         board.text("usbState","",26,DashboardLayout.CYAN,true);
         usb=board.text("usb","Checking",32,DashboardLayout.WHITE,true);
         usb.setOnClickListener(v->developerOptions());
-        board.button("pair","Pair & Connect",true,R.drawable.ic_link,v->pair()).setBackground(DashboardLayout.panel(0xfff8edff,0xffbb98ff,80));
+        board.button("pair","Pair & Connect",true,R.drawable.ic_link,v->{if(showDeveloperSetup) enableDeveloper(); else pair();}).setBackground(DashboardLayout.panel(0xfff8edff,0xffbb98ff,80));
         board.text("credit","Created by Lance Larsen",26,DashboardLayout.WHITE,false).setOnClickListener(v->link("https://lancelarsen.com"));
         board.text("bar","|",24,DashboardLayout.WHITE,false);
         board.text("repo","GitHub Repo",24,DashboardLayout.CYAN,false).setOnClickListener(v->link("https://github.com/lancelarsen/AndroidXRHelper"));
@@ -212,6 +215,14 @@ public class MainActivity extends Activity {
                 !cable.getBooleanExtra("connected",false)?"Disconnected":
                 !cable.getBooleanExtra("configured",false)?"USB Unconfigured":
                 cable.getBooleanExtra("adb",false)?"ADB Configured":"Data Connected";
+        try {
+            developerState=DebugState.fromSetting(Settings.Global.getString(
+                    getContentResolver(), Settings.Global.DEVELOPMENT_SETTINGS_ENABLED));
+        } catch(SecurityException | IllegalArgumentException unavailableSetting) {
+            developerState=DebugState.UNKNOWN;
+        }
+        renderConnectionAction(DebugState.offerSetup(developerState,state,
+                debug.equals("On") || (cable!=null && cable.getBooleanExtra("adb",false)), !endpoint.isEmpty()));
         TextView usbState=(TextView)board.views.get("usbState");
         usbState.setText(debug);
         board.badge(usbState,debug.equals("On"));
@@ -260,6 +271,35 @@ public class MainActivity extends Activity {
                 openDebugging();
             }).action("Cancel",null).present();
     }
+    void renderConnectionAction(boolean setup) {
+        TextView action=(TextView)board.views.get("pair");
+        if (setup==showDeveloperSetup) return;
+        showDeveloperSetup=setup;
+        action.setTag(setup?R.drawable.ic_gear:R.drawable.ic_link);
+        action.setText(setup?"Enable Developer":"Pair & Connect");
+        board.requestLayout();
+    }
+
+    private void openBuildNumber() {
+        // AOSP Settings can highlight a preference. Other builds may only open About device.
+        String key=":settings:fragment_args_key";
+        Bundle args=new Bundle();
+        args.putString(key,"build_number");
+        Intent about=new Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)
+                .putExtra(key,"build_number").putExtra(":settings:show_fragment_args",args);
+        if (!tryOpen(about)) openSettings(new Intent(Settings.ACTION_DEVICE_INFO_SETTINGS));
+        Toast.makeText(this,"In About device, tap Build number seven times.",Toast.LENGTH_LONG).show();
+    }
+
+    DashboardDialog enableDeveloper() {
+        return new DashboardDialog(this,"Enable Developer Options")
+            .message("In About device, scroll to Build number and tap it seven times. Enter your PIN if asked.\n\nReturn here to pair, or open Developer options to turn on USB or wireless debugging.")
+            .action("Open About Device",this::openBuildNumber)
+            .action("Open Developer Options",this::openDeveloperShortcut)
+            .action("Pair & Connect",this::pair)
+            .action("Close",null).present();
+    }
+
     private void pair() {
         String address=endpoint;
         String command=address.isEmpty()?"adb connect IP:PORT":"adb connect "+address;
@@ -286,17 +326,19 @@ public class MainActivity extends Activity {
 
     void developerOptions() {
         // Android masks DEVELOPMENT_SETTINGS_ENABLED for third-party apps.
-        if (wirelessState == DebugState.ON && tryOpen(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))) return;
+        if ((developerState == DebugState.ON || wirelessState == DebugState.ON) && tryOpen(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))) return;
         developerGuide(true);
+    }
+
+    private void openDeveloperShortcut() {
+        if (!tryOpen(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))) developerGuide(false);
     }
 
     DashboardDialog developerGuide(boolean offerShortcut) {
         DashboardDialog guide = new DashboardDialog(this,"Developer Options")
             .message("If you see the Developer options switch, turn it on. If the menu is hidden, open About device and tap Build number seven times. Enter your PIN if prompted.\n\nThen open Settings > System > Developer options and turn on USB or wireless debugging.");
-        if (offerShortcut) guide.action("Open Developer Options",()->{
-            if (!tryOpen(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))) developerGuide(false);
-        });
-        return guide.action("Open About Device",()->openSettings(new Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)))
+        if (offerShortcut) guide.action("Open Developer Options",this::openDeveloperShortcut);
+        return guide.action("Open About Device",this::openBuildNumber)
             .action("Close",null).present();
     }
 

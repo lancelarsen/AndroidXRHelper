@@ -195,7 +195,7 @@ final class DashboardLayout extends ViewGroup {
                 Drawable d=getContext().getDrawable((Integer)t.getTag()).mutate(); d.setTint(t.getCurrentTextColor());
                 int s=Math.round((t==views.get("copy")?34:41)*scale);d.setBounds(0,0,s,s);t.setCompoundDrawables(d,null,null,null);
                 int pad=Math.round((t==views.get("copy")?11:narrow?12:t==views.get("pair")?45:t==views.get("mine")?46:32)*scale);
-                t.setPadding(pad,0,t==views.get("copy")?0:pad,0);t.setCompoundDrawablePadding(0);
+                t.setPadding(pad,0,t==views.get("copy")?0:pad,0);t.setCompoundDrawablePadding(t==views.get("pair") ? Math.round(9*scale) : 0);
             }
         }
         // Apply typography before measuring so resized health labels use their current bounds.
