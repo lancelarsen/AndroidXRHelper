@@ -78,8 +78,9 @@ public class MainActivity extends Activity {
         battery=board.text("battery","--",40,DashboardLayout.WHITE,true);charging=board.text("charging","Unknown",24,DashboardLayout.CYAN,false);
         board.icon("thermalIcon",R.drawable.ic_thermal);board.text("thermalLabel","Thermal",25,DashboardLayout.WHITE,true);
         thermal=board.text("thermal","Unknown",36,DashboardLayout.CYAN,true);
-        temperature=board.text("temperature","Battery —",23,DashboardLayout.WHITE,false);
+        temperature=board.text("temperature","—",24,DashboardLayout.WHITE,true);
         temperature.setMaxLines(1);
+        temperature.setGravity(Gravity.CENTER);
         board.icon("storageIcon",R.drawable.ic_storage);board.text("storageLabel","Storage",25,DashboardLayout.WHITE,true);
         storage=board.text("storage","Unknown",35,DashboardLayout.WHITE,true);
         myApps=getSharedPreferences("view",MODE_PRIVATE).getBoolean("myApps",true);setFilter(myApps);
@@ -236,7 +237,8 @@ public class MainActivity extends Activity {
         battery.setText(level>=0&&max>0?Math.round(level*100f/max)+"%":"Unknown");
         int chargingState=status==null?-1:status.getIntExtra(BatteryManager.EXTRA_STATUS,-1);
         charging.setText(chargingState==BatteryManager.BATTERY_STATUS_CHARGING?"Charging":chargingState==BatteryManager.BATTERY_STATUS_FULL?"Full":chargingState==BatteryManager.BATTERY_STATUS_DISCHARGING?"On Battery":chargingState==BatteryManager.BATTERY_STATUS_NOT_CHARGING?"Not Charging":"Unknown");
-        temperature.setText("Battery "+batteryTemperature(status));
+        temperature.setText(batteryTemperature(status));
+        temperature.setContentDescription("Battery temperature "+temperature.getText());
         try{int thermalState=getSystemService(PowerManager.class).getCurrentThermalStatus();String[] names={"Normal","Light","Moderate","Severe","Critical","Emergency","Shutdown"};
             board.gauge("thermal",names.length-1-thermalState,names.length-1);
             thermal.setText(thermalState>=0&&thermalState<names.length?names[thermalState]:"Unknown");thermal.setTextColor(thermalState>=3?0xffffbf7b:DashboardLayout.CYAN);

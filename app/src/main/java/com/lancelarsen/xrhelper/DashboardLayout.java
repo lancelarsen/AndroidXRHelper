@@ -179,11 +179,12 @@ final class DashboardLayout extends ViewGroup {
                 place("line"+(i+3),gaugeX+138,y+34,2,79);
                 place(key+"Gauge",gaugeX,y+23,128,128);
                 place(key+"Icon",gaugeX+34,y+55,60,60);
+                if(i==1) place("temperature",gaugeX,y+120,128,32);
             }
             float left=x+(narrow?15:i==0?202:178), labelWidth=narrow?144:i==0?142:162;
             place(key+"Label",left,y+22,labelWidth,38);
-            place(key,left,y+(i<2?55:62),labelWidth,50);
-            if(i==1) place("temperature",left,y+98,labelWidth,38);
+            place(key,left,y+(i==0 || (narrow && i==1)?55:62),labelWidth,50);
+            if(narrow && i==1) place("temperature",left,y+98,labelWidth,38);
             if(i==0) place("charging",left,y+98,labelWidth,38);
         }
         place("credit",center-245,h-102,297,52);place("bar",center+68,h-102,12,52);place("repo",center+96,h-102,155,52);
