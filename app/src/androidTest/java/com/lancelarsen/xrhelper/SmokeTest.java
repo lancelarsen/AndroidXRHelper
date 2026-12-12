@@ -138,8 +138,12 @@ public class SmokeTest extends Instrumentation {
         for(boolean expected:new boolean[]{!original.get(),original.get()}) {
             ui(()->{
                 var entry=app.apps.stream().filter(a->a.packageName().equals(pkg)).findFirst().orElseThrow();
-                AlertDialog dialog=app.details(entry);
-                dialog.getButton(AlertDialog.BUTTON_NEUTRAL).performClick();
+                DashboardDialog dialog=app.details(entry);
+                var buttons=new java.util.ArrayList<View>();
+                dialog.getWindow().getDecorView().findViewsWithText(buttons,
+                        entry.mine()?"Remove from My Apps":"Add to My Apps",View.FIND_VIEWS_WITH_TEXT);
+                require(buttons.size()==1,"Missing My Apps action");
+                buttons.get(0).performClick();
             });
             boolean found=false;
             for(int i=0;i<50;i++) {

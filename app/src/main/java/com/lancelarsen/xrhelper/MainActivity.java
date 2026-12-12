@@ -48,7 +48,7 @@ public class MainActivity extends Activity {
         board.text("usbTitle","USB Debugging",25,DashboardLayout.WHITE,true);
         board.text("usbState","",26,DashboardLayout.CYAN,true);
         usb=board.text("usb","Checking",32,DashboardLayout.WHITE,true);
-        usb.setOnClickListener(v->openSettings(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)));
+        usb.setOnClickListener(v->developerOptions());
         board.button("pair","Pair & Connect",true,R.drawable.ic_link,v->pair()).setBackground(DashboardLayout.panel(0xfff8edff,0xffbb98ff,80));
         board.text("credit","Created by Lance Larsen",26,DashboardLayout.WHITE,false).setOnClickListener(v->link("https://lancelarsen.com"));
         board.text("bar","|",24,DashboardLayout.WHITE,false);
@@ -135,14 +135,14 @@ public class MainActivity extends Activity {
         board.requestLayout();
     }
     void launch(AppCatalog.Entry app){if(!tryOpen(app.launch())){Toast.makeText(this,"This app is no longer available.",Toast.LENGTH_LONG).show();loadApps();}}
-    AlertDialog details(AppCatalog.Entry app){
+    DashboardDialog details(AppCatalog.Entry app){
         String updated=DateFormat.getDateTimeInstance(DateFormat.MEDIUM,DateFormat.SHORT).format(new Date(app.updated()));
-        return new AlertDialog.Builder(this).setTitle(app.label()).setIcon(app.icon())
-            .setMessage("Version "+app.version()+"\nBuild "+app.build()+"\nUpdated "+updated+"\nInstall Source: "+app.source()+"\n\n"+app.packageName())
-            .setPositiveButton("Launch",(d,w)->launch(app))
-            .setNeutralButton(app.mine()?"Remove from My Apps":"Add to My Apps",(d,w)->{
+        return new DashboardDialog(this,app.label()).icon(app.icon())
+            .message("Version "+app.version()+"\nBuild "+app.build()+"\nUpdated "+updated+"\nInstall Source: "+app.source()+"\n\n"+app.packageName())
+            .action("Launch",()->launch(app))
+            .action(app.mine()?"Remove from My Apps":"Add to My Apps",()->{
                 getSharedPreferences("projects",MODE_PRIVATE).edit().putBoolean(app.packageName(),!app.mine()).apply();loadApps();})
-            .setNegativeButton("Close",null).show();
+            .action("Close",null).present();
     }
     private void stopDiscovery() {
         if (discovery != null) discovery.stop();
@@ -246,9 +246,9 @@ public class MainActivity extends Activity {
             openDebugging();
             return;
         }
-        new AlertDialog.Builder(this).setTitle("Enable Wireless Debugging?")
-            .setMessage("Use only on a trusted network. Android may ask you to approve this Wi-Fi network.")
-            .setPositiveButton("Enable",(d,w)->{
+        new DashboardDialog(this,"Enable Wireless Debugging?")
+            .message("Use only on a trusted network. Android may ask you to approve this Wi-Fi network.")
+            .action("Enable",()->{
                 try {
                     if(Settings.Global.putInt(getContentResolver(),"adb_wifi_enabled",1)) {
                         handler.postDelayed(()->{
@@ -258,30 +258,48 @@ public class MainActivity extends Activity {
                     }
                 } catch(SecurityException ignored){}
                 openDebugging();
-            }).setNegativeButton("Cancel",null).show();
+            }).action("Cancel",null).present();
     }
     private void pair() {
         String address=endpoint;
         String command=address.isEmpty()?"adb connect IP:PORT":"adb connect "+address;
-        new AlertDialog.Builder(this).setTitle("Pair & Connect")
-            .setMessage("Use the same trusted Wi-Fi on both devices.\n\nFirst time? Open Wireless debugging and choose Pair device with pairing code. On your computer, run adb pair IP:PAIRING_PORT using the address in that dialog. Enter the code when prompted.\n\nAlready paired? Use the connection port on the main Wireless debugging screen.\n\n"+command+
+        new DashboardDialog(this,"Pair & Connect")
+            .message("Use the same trusted Wi-Fi on both devices.\n\nFirst time? Open Wireless debugging and choose Pair device with pairing code. On your computer, run adb pair IP:PAIRING_PORT using the address in that dialog. Enter the code when prompted.\n\nAlready paired? Use the connection port on the main Wireless debugging screen.\n\n"+command+
                 "\n\nRun adb devices -l on your computer to verify the connection.")
-            .setPositiveButton("Open Settings",(d,w)->openDebugging())
-            .setNeutralButton(address.isEmpty()?"Refresh":"Copy Command",(d,w)->{
+            .action("Open Settings",()->openDebugging())
+            .action(address.isEmpty()?"Refresh":"Copy Command",()->{
                 if(address.isEmpty()){stopDiscovery();refresh();}
                 else getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("ADB",command));
-            }).setNegativeButton("Close",null).show();
+            }).action("Close",null).present();
     }
-    private void quickSettings() {
-        String[] labels={"Wireless Debugging","Developer Options","Wi-Fi","Bluetooth","Applications","XR Capabilities","System Settings"};
-        String[] actions={"",Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS,Settings.ACTION_WIFI_SETTINGS,
-                Settings.ACTION_BLUETOOTH_SETTINGS,Settings.ACTION_APPLICATION_SETTINGS,"",Settings.ACTION_SETTINGS};
-        new AlertDialog.Builder(this).setTitle("Quick Settings").setItems(labels,(d,i)->{
-            if(i==0) wireless();
-            else if(i==5) deviceInfo();
-            else openSettings(new Intent(actions[i]));
-        }).setNegativeButton("Close",null).show();
+    DashboardDialog quickSettings() {
+        return new DashboardDialog(this,"Quick Settings")
+            .action("Wireless Debugging",this::wireless)
+            .action("Developer Options",this::developerOptions)
+            .action("Wi-Fi",()->openSettings(new Intent(Settings.ACTION_WIFI_SETTINGS)))
+            .action("Bluetooth",()->openSettings(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)))
+            .action("Applications",()->openSettings(new Intent(Settings.ACTION_APPLICATION_SETTINGS)))
+            .action("XR Capabilities",this::deviceInfo)
+            .action("System Settings",()->openSettings(new Intent(Settings.ACTION_SETTINGS)))
+            .action("Close",null).present();
     }
+
+    void developerOptions() {
+        // Android masks DEVELOPMENT_SETTINGS_ENABLED for third-party apps.
+        if (wirelessState == DebugState.ON && tryOpen(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))) return;
+        developerGuide(true);
+    }
+
+    DashboardDialog developerGuide(boolean offerShortcut) {
+        DashboardDialog guide = new DashboardDialog(this,"Developer Options")
+            .message("If you see the Developer options switch, turn it on. If the menu is hidden, open About device and tap Build number seven times. Enter your PIN if prompted.\n\nThen open Settings > System > Developer options and turn on USB or wireless debugging.");
+        if (offerShortcut) guide.action("Open Developer Options",()->{
+            if (!tryOpen(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))) developerGuide(false);
+        });
+        return guide.action("Open About Device",()->openSettings(new Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)))
+            .action("Close",null).present();
+    }
+
     private void deviceInfo() {
         Intent b=registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         String temp=b!=null&&b.hasExtra(BatteryManager.EXTRA_TEMPERATURE)?
@@ -311,9 +329,9 @@ public class MainActivity extends Activity {
             "\nAvailable Memory   "+memory.getText()+"\nWi-Fi Signal   "+signal+"\n\nXR Capabilities\n"+
             (features.isEmpty()?"No XR features reported":String.join("\n",features))+
             "\n\nAndroid reports these features. App permissions and runtime support can vary.";
-        new AlertDialog.Builder(this).setTitle("Device Info").setMessage(body)
-            .setNeutralButton("Copy Diagnostics",(d,w)->getSystemService(ClipboardManager.class)
-                .setPrimaryClip(ClipData.newPlainText("Device Info",body))).setPositiveButton("Close",null).show();
+        new DashboardDialog(this,"Device Info").message(body)
+            .action("Copy Diagnostics",()->getSystemService(ClipboardManager.class)
+                .setPrimaryClip(ClipData.newPlainText("Device Info",body))).action("Close",null).present();
     }
     void openDebugging() {
 
@@ -341,7 +359,7 @@ public class MainActivity extends Activity {
 
         }
 
-        openSettings(new Intent(Settings.ACTION_SETTINGS));
+        developerGuide(false);
 
     }
 
