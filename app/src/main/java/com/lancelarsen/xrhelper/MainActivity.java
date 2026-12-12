@@ -38,42 +38,45 @@ public class MainActivity extends Activity {
             var bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
             view.setPadding(bars.left,bars.top,bars.right,bars.bottom);return insets;
         });
-        ImageView logo=board.icon("logo",R.drawable.wordmark);logo.setContentDescription("XR Helper");logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        ImageView logo=board.icon("logo",R.drawable.wordmark);logo.setContentDescription("Android XR Helper");logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         // Trim transparent asset padding in the drawable, preserving the supplied/generated typography.
         Bitmap source=BitmapFactory.decodeResource(getResources(),R.drawable.wordmark);
         Rect bounds=alphaBounds(source);
         if(bounds.width()>0)logo.setImageBitmap(Bitmap.createBitmap(source,bounds.left,bounds.top,bounds.width(),bounds.height()));
-        board.text("android","Android",53,DashboardLayout.CYAN,true);
+        board.icon("android",R.drawable.word_android);
         board.button("quick","Quick Settings",false,0,v->quickSettings());
-        usb=board.text("usb","USB Debugging",29,DashboardLayout.WHITE,true);
+        board.text("usbTitle","USB Debugging",26,DashboardLayout.MUTED,true);
+        board.text("usbState","",26,DashboardLayout.CYAN,true);
+        usb=board.text("usb","Checking",32,DashboardLayout.WHITE,true);
         usb.setOnClickListener(v->openSettings(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)));
-        board.button("pair","Pair & Connect",false,0,v->pair());
-        board.text("credit","Created by Lance Larsen",24,DashboardLayout.CYAN,true).setOnClickListener(v->link("https://lancelarsen.com"));
+        board.button("pair","Pair & Connect",true,0,v->pair());
+        board.text("credit","Created by Lance Larsen",24,DashboardLayout.CYAN,false).setOnClickListener(v->link("https://lancelarsen.com"));
         board.text("bar","|",24,DashboardLayout.WHITE,false);
-        board.text("repo","GitHub Repo",24,DashboardLayout.CYAN,true).setOnClickListener(v->link("https://github.com/lancelarsen/AndroidXRHelper"));
-        clock=board.text("clock","",32,DashboardLayout.WHITE,true);clock.setGravity(Gravity.CENTER_VERTICAL|Gravity.END);
+        board.text("repo","GitHub Repo",24,DashboardLayout.CYAN,false).setOnClickListener(v->link("https://github.com/lancelarsen/AndroidXRHelper"));
+        clock=board.text("clock","",29,DashboardLayout.WHITE,false);clock.setGravity(Gravity.CENTER_VERTICAL|Gravity.END);
         line("topLine",true);line("bottomLine",true);line("divideA",false);line("divideB",false);
         board.icon("wifi",R.drawable.ic_wifi);board.icon("network",R.drawable.ic_network);
-        board.text("debugTitle","Wireless Debugging",29,DashboardLayout.WHITE,true);
-        stateText=board.text("state","Checking",58,DashboardLayout.CYAN,true);
+        board.text("debugTitle","Wireless Debugging",26,DashboardLayout.MUTED,true);
+        stateText=board.text("state","Checking",26,DashboardLayout.CYAN,true);
         stateText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        ipText=board.text("ip","Checking",40,DashboardLayout.WHITE,true);ipText.setMaxLines(2);
-        open=board.button("open","Settings",true,0,v->wireless());
+        ipText=board.text("ip","Checking",36,DashboardLayout.WHITE,true);ipText.setMaxLines(2);
+        open=board.button("open","Settings",false,0,v->wireless());
         copyButton=board.button("copy","Copy IP",false,R.drawable.ic_copy,v->copyIp());
-        board.icon("appsIcon",R.drawable.ic_apps);board.text("appsTitle","My Apps",49,DashboardLayout.WHITE,true);
+        board.icon("appsIcon",R.drawable.ic_apps);board.text("appsTitle","My Apps",45,DashboardLayout.WHITE,true);
         board.button("info","Device Info",false,0,v->deviceInfo());
         all=board.button("all","All Apps",false,0,v->setFilter(!myApps));
         View health=new View(this);health.setBackground(new GlassDrawable(getResources(),R.drawable.health_glass,new Rect(20,250,2154,468),48));board.add("healthPanel",health);
         // Panel must be below its labels; later children draw over it.
-        board.icon("healthIcon",R.drawable.ic_health);board.text("memoryLabel","Memory",29,DashboardLayout.WHITE,true);
+        board.icon("memoryIcon",R.drawable.ic_memory);
+        board.icon("healthIcon",R.drawable.ic_health);board.text("memoryLabel","Available RAM",26,DashboardLayout.MUTED,true);
         memory=board.text("memory","Unknown",35,DashboardLayout.WHITE,true);
         health.setOnClickListener(v->deviceInfo());
         line("healthDividerA",false);line("healthDividerB",false);line("healthDividerC",false);
-        board.icon("batteryIcon",R.drawable.ic_battery);board.text("batteryLabel","Battery",29,DashboardLayout.WHITE,true);
-        battery=board.text("battery","--",40,DashboardLayout.WHITE,true);charging=board.text("charging","Unknown",29,DashboardLayout.CYAN,true);
-        board.icon("thermalIcon",R.drawable.ic_thermal);board.text("thermalLabel","Thermal",29,DashboardLayout.WHITE,true);
+        board.icon("batteryIcon",R.drawable.ic_battery);board.text("batteryLabel","Battery",26,DashboardLayout.MUTED,true);
+        battery=board.text("battery","--",40,DashboardLayout.WHITE,true);charging=board.text("charging","Unknown",24,DashboardLayout.CYAN,false);
+        board.icon("thermalIcon",R.drawable.ic_thermal);board.text("thermalLabel","Thermal",26,DashboardLayout.MUTED,true);
         thermal=board.text("thermal","Unknown",36,DashboardLayout.CYAN,true);
-        board.icon("storageIcon",R.drawable.ic_storage);board.text("storageLabel","Storage",29,DashboardLayout.WHITE,true);
+        board.icon("storageIcon",R.drawable.ic_storage);board.text("storageLabel","Storage",26,DashboardLayout.MUTED,true);
         storage=board.text("storage","Unknown",35,DashboardLayout.WHITE,true);
         myApps=getSharedPreferences("view",MODE_PRIVATE).getBoolean("myApps",true);setFilter(myApps);
     }
@@ -125,6 +128,7 @@ public class MainActivity extends Activity {
             label.setTextColor(DashboardLayout.WHITE);label.setMaxLines(1);
             label.setEllipsize(android.text.TextUtils.TruncateAt.END);
             label.setTypeface(getResources().getFont(R.font.outfit));
+            label.setFontVariationSettings("'wght' 500");
             tile.addView(label);
             label.setOnClickListener(v->icon.performClick());
             board.grid.addView(tile);
@@ -192,13 +196,13 @@ public class MainActivity extends Activity {
         ipText.setContentDescription("Wi-Fi address: " + ipText.getText());
 
         Date now=new Date();
-        String date=new SimpleDateFormat("MMMM d, yyyy",Locale.getDefault()).format(now);
+        String date=new SimpleDateFormat("MMM d, yyyy",Locale.getDefault()).format(now);
         String time=android.text.format.DateFormat.getTimeFormat(this).format(now);
         clock.setText(date+(board.narrow?"\n":"   |   ")+time);
         Intent status=registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         ActivityManager.MemoryInfo ram=new ActivityManager.MemoryInfo();
         getSystemService(ActivityManager.class).getMemoryInfo(ram);
-        memory.setText(String.format(Locale.getDefault(),board.narrow?"%.1f GB":"%.1f GB Avail.",ram.availMem/1e9));
+        memory.setText(String.format(Locale.getDefault(),"%.1f GB",ram.availMem/1e9));
         String debug="Unknown";
         try {
             DebugState enabled=DebugState.fromSetting(Settings.Global.getString(getContentResolver(),"adb_enabled"));
@@ -209,7 +213,11 @@ public class MainActivity extends Activity {
                 !cable.getBooleanExtra("connected",false)?"Disconnected":
                 !cable.getBooleanExtra("configured",false)?"USB Unconfigured":
                 cable.getBooleanExtra("adb",false)?"ADB Configured":"Data Connected";
-        usb.setText("USB Debugging  "+debug+"\n"+data);
+        TextView usbState=(TextView)board.views.get("usbState");
+        usbState.setText(debug);
+        usbState.setTextColor(debug.equals("On")?DashboardLayout.CYAN:0xffffbf7b);
+        usb.setText(data);
+        usb.setContentDescription("USB debugging "+debug+", "+data+". Open developer options.");
         int level=status==null?-1:status.getIntExtra(BatteryManager.EXTRA_LEVEL,-1);
         int max=status==null?-1:status.getIntExtra(BatteryManager.EXTRA_SCALE,-1);
         battery.setText(level>=0&&max>0?Math.round(level*100f/max)+"%":"Unknown");
@@ -218,7 +226,8 @@ public class MainActivity extends Activity {
         try{int thermalState=getSystemService(PowerManager.class).getCurrentThermalStatus();String[] names={"Normal","Light","Moderate","Severe","Critical","Emergency","Shutdown"};
             thermal.setText(thermalState>=0&&thermalState<names.length?names[thermalState]:"Unknown");thermal.setTextColor(thermalState>=3?0xffffbf7b:DashboardLayout.CYAN);
         }catch(SecurityException e){thermal.setText("Unknown");}
-        try{long available=new StatFs(Environment.getDataDirectory().getPath()).getAvailableBytes();storage.setText(String.format(Locale.getDefault(),"%.0f GB Free",available/1_000_000_000d));}
+        ((TextView)board.views.get("storageLabel")).setText(board.narrow?"Free Space":"Free Storage");
+        try{long available=new StatFs(Environment.getDataDirectory().getPath()).getAvailableBytes();storage.setText(String.format(Locale.getDefault(),"%.0f GB",available/1_000_000_000d));}
         catch(IllegalArgumentException e){storage.setText("Unknown");}
     }
     private String endpoint="";
@@ -294,7 +303,7 @@ public class MainActivity extends Activity {
         Collections.sort(features);
         String body=Build.MANUFACTURER+" "+Build.MODEL+"\nAndroid "+Build.VERSION.RELEASE+" · API "+Build.VERSION.SDK_INT+
             "\nUptime   "+minutes/60+"h "+minutes%60+"m\nBattery   "+battery.getText()+" · "+charging.getText()+
-            "\nBattery Temperature   "+temp+"\nThermal   "+thermal.getText()+"\nStorage   "+storage.getText()+
+            "\nBattery Temperature   "+temp+"\nThermal   "+thermal.getText()+"\nFree Storage   "+storage.getText()+
             "\nAvailable Memory   "+memory.getText()+"\nWi-Fi Signal   "+signal+"\n\nXR Capabilities\n"+
             (features.isEmpty()?"No XR features reported":String.join("\n",features))+
             "\n\nAndroid reports these features. App permissions and runtime support can vary.";

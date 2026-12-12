@@ -86,8 +86,10 @@ public class SmokeTest extends Instrumentation {
             app.ipText.setText("192.0.2.1:42133");
             app.renderDebugState(DebugState.ON);app.copyButton.setText("Copy");
             app.thermal.setText("Normal");app.thermal.setTextColor(DashboardLayout.CYAN);
-            app.usb.setText("USB Debugging  On\nData Connected");
-            app.clock.setText("December 11, 2026");
+            app.copyButton.setAlpha(1f);
+            ((TextView)app.board.views.get("usbState")).setTextColor(DashboardLayout.CYAN);
+            app.usb.setText("Data Connected");((TextView)app.board.views.get("usbState")).setText("On");
+            app.clock.setText(view.narrow?"Dec 11, 2026\n4:30 PM":"Dec 11, 2026    4:30 PM");
             String[] names={"Spatial Demo","Hand Input","XR Viewer","Audio Lab"};
             int[] icons={R.drawable.ic_launcher,R.drawable.ic_apps,R.drawable.ic_play,R.drawable.ic_network};
             view.grid.removeAllViews();
