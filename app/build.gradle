@@ -6,8 +6,8 @@ android {
         applicationId 'com.lancelarsen.xrhelper'
         minSdk 30
         targetSdk 36
-        versionCode 21
-        versionName '0.6.2'
+        versionCode 22
+        versionName '2026.12.30.001'
         testInstrumentationRunner 'com.lancelarsen.xrhelper.SmokeTest'
     }
     if (providers.gradleProperty('directEnable').orNull == 'true') {
