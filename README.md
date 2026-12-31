@@ -27,10 +27,10 @@ On macOS or Linux, use `./gradlew assembleDebug`. If multiple devices appear, ad
 
 Connect the headset and computer to the same trusted Wi-Fi network. Select **Wireless Debugging** on the dashboard to open settings. Turn on wireless debugging and approve the network if Android asks.
 
-In **Pair & Connect**, choose the path for your computer.
+**Pair & Connect** shows the debugging setting and checks whether the headset's advertised connection port accepts local connections. Run `adb devices -l` on the computer first. If the headset's wireless entry shows `device`, you're connected.
 
 - **Pair a New Computer** — Open **Pair device with pairing code** on the headset. On your computer, run `adb pair IP:PAIRING_PORT` with the temporary address from that dialog. Enter the code when prompted.
-- **Connect a Paired Computer** — Run `adb connect IP:PORT` with the current address on the main Wireless debugging screen. This port differs from the pairing port and can change. **Copy Command on Headset** copies the command to the headset clipboard.
+- **Previously Paired** Run the displayed `adb connect IP:PORT` command on the computer. If discovery fails, use the main Wireless debugging screen's address. **Copy Command on Headset** copies to the headset clipboard.
 
 Run `adb devices -l` on your computer to verify the connection. See the [Android ADB guide](https://developer.android.com/tools/adb).
 

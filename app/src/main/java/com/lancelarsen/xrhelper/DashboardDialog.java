@@ -86,13 +86,35 @@ final class DashboardDialog extends Dialog {
         return this;
     }
 
+    void resetSteps() { content.removeAllViews(); }
+
+    DashboardDialog section(String title) {
+        TextView label = text(title, 18);
+        label.setAccessibilityHeading(true);
+        label.setFontVariationSettings("'wght' 650");
+        label.setTextColor(DashboardLayout.CYAN);
+        label.setPadding(dp(6), dp(16), dp(6), 0);
+        content.addView(label);
+        return this;
+    }
+
+    DashboardDialog status(String value) {
+        TextView row = text(value, 16);
+        row.setBackground(DashboardLayout.panel(0xff293552, 0xff131933, dp(18)));
+        row.setPadding(dp(16), dp(12), dp(16), dp(12));
+        row.setLineSpacing(dp(4), 1);
+        content.addView(row, -1, -2);
+        return this;
+    }
+
     DashboardDialog command(String value) {
         TextView command=text(value,16);
         command.setTypeface(android.graphics.Typeface.MONOSPACE);
         command.setTextColor(DashboardLayout.CYAN);
         command.setTextIsSelectable(true);
+        command.setBackground(DashboardLayout.panel(0xff17243b,0xff10192c,dp(12)));
         command.setPadding(dp(8),dp(8),dp(8),dp(8));
-        content.addView(command);
+        content.addView(command,-1,-2);
         return this;
     }
 

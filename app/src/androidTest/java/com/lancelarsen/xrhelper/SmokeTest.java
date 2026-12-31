@@ -36,6 +36,16 @@ public class SmokeTest extends Instrumentation {
                 return;
             }
             for(int i=0;i<50;i++){AtomicReference<Boolean> loaded=new AtomicReference<>(false);ui(()->loaded.set(!app.apps.isEmpty()));if(loaded.get())break;Thread.sleep(100);}
+            if (expectedEndpoint != null) {
+                for (int i=0; i<60; i++) {
+                    AtomicReference<String> current = new AtomicReference<>();
+                    ui(() -> {app.refresh(); current.set(app.addresses);});
+                    if (expectedEndpoint.equals(current.get())) break;
+                    Thread.sleep(150);
+                }
+            }
+            captureSetup(false);
+            captureSetup(true);
             verifyFavoriteDialog();
             if (expectedEndpoint != null) {
                 for (int i=0; i<100; i++) {
@@ -80,6 +90,29 @@ public class SmokeTest extends Instrumentation {
             result.putString("stream","PASS: app UID status/IP/health/clock, Off/Unknown, real launcher icons, filters, clipboard, wide/narrow layout and captures");
             ui(()->app.finish());finish(Activity.RESULT_OK,result);
         }catch(Throwable e){result.putString("stream","FAIL: "+e);if(app!=null)ui(()->app.finish());finish(Activity.RESULT_CANCELED,result);}
+    }
+    private void captureSetup(boolean pairing) {
+        AtomicReference<DashboardDialog> dialog = new AtomicReference<>();
+        ui(() -> dialog.set(pairing ? app.pairComputer() : app.pair()));
+        waitForIdleSync();
+        ui(() -> {
+            View root = dialog.get().getWindow().getDecorView();
+            require(root.getWidth()>0 && root.getHeight()>0, "Setup dialog not visible");
+            java.util.ArrayList<View> matches = new java.util.ArrayList<>();
+            root.findViewsWithText(matches, pairing ? "adb pair IP:PAIR_PORT" : "adb devices -l", View.FIND_VIEWS_WITH_TEXT);
+            if (pairing || app.stateText.getText().toString().equals("On")) require(!matches.isEmpty(), "Missing setup command");
+            if (!pairing && expectedEndpoint != null) {
+                matches.clear();
+                root.findViewsWithText(matches, "adb connect "+expectedEndpoint, View.FIND_VIEWS_WITH_TEXT);
+                require(!matches.isEmpty(), "Connect command does not match active transport");
+            }
+            Bitmap bitmap = Bitmap.createBitmap(root.getWidth(),root.getHeight(),Bitmap.Config.ARGB_8888);
+            root.draw(new Canvas(bitmap));
+            try(FileOutputStream out=new FileOutputStream(new File(app.getExternalFilesDir(null),pairing?"pair.png":"setup.png"))){
+                bitmap.compress(Bitmap.CompressFormat.PNG,100,out);
+            } catch(IOException e){throw new RuntimeException(e);}
+            dialog.get().dismiss();
+        });
     }
     private void capture(String name,int width,int height){
         // A fresh, unattached native view avoids reusing the XR window's hardware display lists.

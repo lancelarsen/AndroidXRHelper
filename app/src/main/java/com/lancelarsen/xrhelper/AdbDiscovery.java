@@ -28,6 +28,7 @@ final class AdbDiscovery implements NsdManager.DiscoveryListener {
     }
 
     void stop() {
+        checks.shutdownNow();
         if (!active) return;
         active = false;
         subscriptions.values().forEach(Runnable::run);
@@ -36,17 +37,57 @@ final class AdbDiscovery implements NsdManager.DiscoveryListener {
         catch (IllegalArgumentException | SecurityException ignored) {}
     }
 
+    private final java.util.concurrent.ExecutorService checks =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+    private List<java.net.InetSocketAddress> advertised = List.of();
+    private String verified = "";
+    private boolean checking;
+    private long retryAt;
+
     String endpoint(List<String> local) {
         if (!active) return "";
+        List<java.net.InetSocketAddress> candidates = new ArrayList<>();
         for (String ip : local) {
             for (NsdServiceInfo info : services.values()) {
-                if (info == null) continue;
+                if (info == null || info.getPort() <= 0) continue;
                 List<InetAddress> hosts = Build.VERSION.SDK_INT >= 34
                         ? info.getHostAddresses() : Collections.singletonList(info.getHost());
                 for (InetAddress host : hosts) {
                     if (host != null && ip.equals(host.getHostAddress()))
-                        return AdbAddress.format(ip, info.getPort());
+                        candidates.add(new java.net.InetSocketAddress(host, info.getPort()));
                 }
+            }
+        }
+        if (!candidates.equals(advertised)) {
+            advertised = candidates;
+            verified = "";
+            retryAt = 0;
+        }
+        if (!checking && !candidates.isEmpty() && android.os.SystemClock.elapsedRealtime() >= retryAt) {
+            checking = true;
+            checks.execute(() -> {
+                String result = listeningEndpoint(candidates);
+                main.post(() -> {
+                    checking = false;
+                    if (!active || !advertised.equals(candidates)) return;
+                    verified = result;
+                    retryAt = android.os.SystemClock.elapsedRealtime() + (result.isEmpty() ? 5000 : 60000);
+                });
+            });
+        }
+        return verified;
+    }
+
+    // Stale mDNS records can survive a port change. Only check this device's own advertised
+    // connection ports. A listening socket does not establish pairing or PC authorization.
+    private static String listeningEndpoint(List<java.net.InetSocketAddress> candidates) {
+        for (java.net.InetSocketAddress address : candidates) {
+            try (java.net.Socket socket = new java.net.Socket()) {
+                if (java.net.NetworkInterface.getByInetAddress(address.getAddress()) == null) continue;
+                socket.connect(address, 400);
+                return AdbAddress.format(address.getAddress().getHostAddress(), address.getPort());
+            } catch (java.io.IOException | SecurityException ignored) {
+                // Try the next local advertisement.
             }
         }
         return "";

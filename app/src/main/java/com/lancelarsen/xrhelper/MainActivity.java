@@ -198,6 +198,7 @@ public class MainActivity extends Activity {
 
         ipText.setMaxLines(!endpoint.isEmpty() && !endpoint.startsWith("[") ? 1 : 2);
         ipText.setText(!addresses.isEmpty() ? addresses : unavailable ? "Unavailable" : wifi ? "Waiting for IP" : "Not Connected");
+        if (setupDialog != null) updateSetup();
         copyButton.setEnabled(!addresses.isEmpty());
         copyButton.setAlpha(addresses.isEmpty() ? 0.45f : 1f);
         ipText.setContentDescription("Wi-Fi address: " + ipText.getText());
@@ -327,46 +328,79 @@ public class MainActivity extends Activity {
             .present();
     }
 
+    private DashboardDialog setupDialog;
+    private String lastSetup;
+
     DashboardDialog pair() {
-        DashboardDialog dialog=new DashboardDialog(this,"Pair & Connect")
-            .message("Connect the headset and computer to the same trusted Wi-Fi network.");
-        if (wirelessState!=DebugState.ON) {
-            dialog.message("On the headset, open Developer options and turn on Wireless debugging. Approve this network if asked.");
+        DashboardDialog dialog = new DashboardDialog(this, "Pair & Connect");
+        setupDialog = dialog;
+        lastSetup = null;
+        dialog.setOnDismissListener(d -> {
+            if (setupDialog == dialog) setupDialog = null;
+        });
+        refresh();
+        return dialog.present();
+    }
+
+    private void updateSetup() {
+        String ip = addresses.isEmpty() ? ipText.getText().toString() : addresses.split("\n")[0];
+        String state = wirelessState == DebugState.ON ? "On" : wirelessState == DebugState.OFF ? "Off" : "Unknown";
+        String summary = "Wireless Debugging    " + state + "\n"
+                + (endpoint.isEmpty() ? "Wi-Fi    " + ip : "Connect Address    " + endpoint);
+        if (summary.equals(lastSetup)) return;
+        lastSetup = summary;
+        DashboardDialog dialog = setupDialog;
+        dialog.resetSteps();
+        dialog.status(summary);
+        if (addresses.isEmpty()) {
+            dialog.section("Check Wi-Fi")
+                .message("Connect the headset and computer to the same Wi-Fi network. XR Helper will check again automatically.")
+                .action("Open Wi-Fi Settings", () -> openSettings(new Intent(Settings.ACTION_WIFI_SETTINGS)));
+            return;
         }
-        return dialog.action("Open Wireless Debugging",this::openDebugging)
-            .action("Pair a New Computer",this::pairComputer)
-            .action("Connect a Paired Computer",this::connectComputer)
-            .present();
+        if (wirelessState == DebugState.OFF) {
+            dialog.section("Enable Wireless Debugging")
+                .message("Turn on wireless debugging and approve this network if asked. Then return to XR Helper.")
+                .action("Enable Wireless Debugging", this::wireless);
+            return;
+        }
+        if (wirelessState == DebugState.UNKNOWN && endpoint.isEmpty()) {
+            dialog.message("Check that Wireless debugging is on in Developer options.");
+        }
+        dialog.section("Already Connected?")
+            .message("On the same Wi-Fi, run this in a computer terminal.")
+            .command("adb devices -l")
+            .message("If this headset's wireless entry shows \"device\", you're connected. You can close this window.")
+            .section("Previously Paired");
+        if (endpoint.isEmpty()) {
+            dialog.message("Looking for the connection port. You can also use IP address & port on the main Wireless debugging screen.")
+                .command("adb connect IP:PORT");
+        } else {
+            String command = "adb connect " + endpoint;
+            dialog.command(command).action("Copy Command on Headset", () -> {
+                getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("ADB", command));
+                Toast.makeText(this,"Command copied",Toast.LENGTH_SHORT).show();
+            });
+        }
+        dialog.message("Run the connect command on your computer, then check adb devices -l again.")
+            .section("New Computer")
+            .message("Check Paired devices in Wireless debugging. Pair once if your computer is missing.")
+            .action("Pair a New Computer", this::pairComputer)
+            .action("Open Wireless Debugging", this::openDebugging);
     }
 
     DashboardDialog pairComputer() {
         return new DashboardDialog(this,"Pair a New Computer")
-            .message("1. On the headset, open Wireless debugging and select Pair device with pairing code. Keep that screen open.")
-            .message("2. In a terminal on your computer, replace IP and PAIRING_PORT with the address and port beside the code.")
-            .command("adb pair IP:PAIRING_PORT")
-            .message("3. Enter the six-digit code when prompted. After pairing, return here and choose Connect.")
+            .section("1   On the Headset")
+            .message("In Wireless debugging, select Pair device with pairing code. Keep that screen open.")
             .action("Open Wireless Debugging",this::openDebugging)
-            .action("Connect",this::connectComputer).present();
-    }
-
-    DashboardDialog connectComputer() {
-        String command=endpoint.isEmpty()?"adb connect IP:PORT":"adb connect "+endpoint;
-        DashboardDialog dialog=new DashboardDialog(this,"Connect a Paired Computer")
-            .message("1. Run this on your computer. Use the IP and port from the main Wireless debugging screen, not the temporary pairing port.")
-            .command(command)
-            .message("2. Run this command. Look for your headset with the status “device”.")
-            .command("adb devices -l");
-        if (endpoint.isEmpty()) {
-            dialog.message("Replace IP:PORT with the current address, or refresh to look it up again.")
-                .action("Refresh",()->{stopDiscovery();refresh();handler.postDelayed(()->{
-                    if(hasWindowFocus() && !isFinishing() && !isDestroyed()) { refresh(); connectComputer(); }
-                },1500);});
-        } else {
-            dialog.action("Copy Command on Headset",()->getSystemService(ClipboardManager.class)
-                    .setPrimaryClip(ClipData.newPlainText("ADB",command)));
-        }
-        return dialog.action("Open Wireless Debugging",this::openDebugging)
-            .action("Pair a New Computer",this::pairComputer).present();
+            .section("2   On the Computer")
+            .message("In a terminal, replace IP:PAIR_PORT with the address and temporary port beside the six-digit code.")
+            .command("adb pair IP:PAIR_PORT")
+            .message("Enter the code when prompted.")
+            .section("3   After Pairing")
+            .message("Check the connection. If the headset is missing, use the main Wireless debugging screen's connection port.")
+            .action("Check Connection",this::pair).present();
     }
 
     DashboardDialog quickSettings() {
